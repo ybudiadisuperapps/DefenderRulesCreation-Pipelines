@@ -1,0 +1,85 @@
+[CmdletBinding()]
+param(
+    [string]$RuleRoot = "$PSScriptRoot/../rules"
+)
+
+$ErrorActionPreference = 'Stop'
+$failed = $false
+$ruleDirectories = Get-ChildItem -Path $RuleRoot -Directory
+
+if ($ruleDirectories.Count -eq 0) {
+    Write-Error "No rule directories found under $RuleRoot"
+}
+
+foreach ($directory in $ruleDirectories) {
+    $metadataPath = Join-Path $directory.FullName 'metadata.json'
+    $kqlPath = Join-Path $directory.FullName 'rule.kql'
+
+    if (-not (Test-Path $metadataPath)) {
+        Write-Output "::error::$directory/metadata.json is missing"
+        $failed = $true
+        continue
+    }
+    if (-not (Test-Path $kqlPath)) {
+        Write-Output "::error::$directory/rule.kql is missing"
+        $failed = $true
+        continue
+    }
+
+    try {
+        $metadata = Get-Content $metadataPath -Raw | ConvertFrom-Json
+    } catch {
+        Write-Output "::error::Invalid JSON in ${metadataPath}: $($_.Exception.Message)"
+        $failed = $true
+        continue
+    }
+
+    $required = @('id','displayName','description','severity','enabled','queryTimeRange','schedule','mitre','entities','owner','criticality','reviewCadence')
+    foreach ($name in $required) {
+        if (-not ($metadata.PSObject.Properties.Name -contains $name)) {
+            Write-Output "::error::$metadataPath is missing required property '$name'"
+            $failed = $true
+        }
+    }
+
+    if ($metadata.id -ne $directory.Name) {
+        Write-Output "::error::metadata id '$($metadata.id)' must match directory '$($directory.Name)'"
+        $failed = $true
+    }
+    if ($metadata.id -notmatch '^[a-z0-9][a-z0-9-]*$') {
+        Write-Output "::error::metadata id '$($metadata.id)' is not a valid rule id"
+        $failed = $true
+    }
+    if (@('Informational','Low','Medium','High') -notcontains $metadata.severity) {
+        Write-Output "::error::Invalid severity '$($metadata.severity)'"
+        $failed = $true
+    }
+    if ($metadata.queryTimeRange -notmatch '^PT[0-9]+[HM]$') {
+        Write-Output "::error::Invalid queryTimeRange '$($metadata.queryTimeRange)'"
+        $failed = $true
+    }
+    if ($metadata.schedule -notmatch '^PT([0-9]+H|[0-9]+M)$') {
+        Write-Output "::error::Invalid schedule '$($metadata.schedule)'"
+        $failed = $true
+    }
+
+    $kql = (Get-Content $kqlPath -Raw).Trim()
+    if ($kql.Length -lt 20) {
+        Write-Output "::error::KQL query is empty or too short"
+        $failed = $true
+    }
+    if ($kql -match '(?i)\b(create|alter|drop|delete|ingest|externaldata)\b') {
+        Write-Output "::error::KQL query contains a prohibited mutating or external operator"
+        $failed = $true
+    }
+    if ($kql -notmatch '^[A-Za-z][A-Za-z0-9_]*') {
+        Write-Output "::error::KQL query must start with a table name"
+        $failed = $true
+    }
+}
+
+if ($failed) {
+    exit 1
+}
+
+Write-Output "Validated $($ruleDirectories.Count) Defender rule(s)"

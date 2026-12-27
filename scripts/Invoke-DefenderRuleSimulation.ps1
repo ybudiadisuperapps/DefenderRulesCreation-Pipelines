@@ -1,0 +1,72 @@
+[CmdletBinding()]
+param(
+    [string]$RuleRoot = "$PSScriptRoot/../rules",
+    [string]$OutputPath = "$env:GITHUB_WORKSPACE/simulation-results.json",
+    [switch]$Enabled,
+    [ValidateRange(1, 20)]
+    [int]$Iterations = 5
+)
+
+$ErrorActionPreference = 'Stop'
+$iterationsToRun = [Math]::Min($Iterations, 5)
+$findings = [ordered]@{
+    enabled = [bool]$Enabled
+    iterationsRequested = $Iterations
+    iterationsRun = 0
+    liveData = $true
+    startedAt = (Get-Date).ToUniversalTime().ToString('o')
+    rules = @()
+}
+
+if (-not $Enabled) {
+    $findings.rules = @(@{ status = 'disabled'; reason = 'Simulation disabled by admin policy' })
+    $findings | ConvertTo-Json -Depth 8 | Set-Content -Path $OutputPath -Encoding utf8
+    Write-Output "Simulation disabled"
+    exit 0
+}
+
+$token = $env:DEFENDER_ACCESS_TOKEN
+$advancedHuntingUrl = if ($env:DEFENDER_ADVANCED_HUNTING_URL) { $env:DEFENDER_ADVANCED_HUNTING_URL } else { 'https://api.security.microsoft.com/api/advancedhunting/run' }
+if (-not $token) {
+    throw "DEFENDER_ACCESS_TOKEN is required for live/production simulation"
+}
+
+foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
+    $metadata = Get-Content (Join-Path $directory.FullName 'metadata.json') -Raw | ConvertFrom-Json
+    $baseQuery = (Get-Content (Join-Path $directory.FullName 'rule.kql') -Raw).Trim()
+    $iterationResults = @()
+    $hours = 1
+    if ($metadata.schedule -match '^PT([0-9]+)H$') { $hours = [int]$Matches[1] }
+    if ($metadata.schedule -match '^PT([0-9]+)M$') { $hours = [math]::Max(1, [math]::Ceiling([int]$Matches[1] / 60)) }
+
+    for ($i = 1; $i -le $iterationsToRun; $i++) {
+        $headers = @{ Authorization = "Bearer $token"; Accept = 'application/json'; 'Content-Type' = 'application/json' }
+        $end = (Get-Date).ToUniversalTime().AddHours(-($i - 1) * $hours)
+        $start = $end.AddHours(-$hours)
+        $windowQuery = "$baseQuery`n| where Timestamp between (datetime('$($start.ToString('o'))') .. datetime('$($end.ToString('o'))'))"
+        $body = @{ Query = $windowQuery } | ConvertTo-Json -Compress
+        try {
+            $response = Invoke-RestMethod -Method Post -Uri $advancedHuntingUrl -Headers $headers -Body $body -TimeoutSec 300
+        } catch {
+            throw "Live simulation iteration $i failed for $($directory.Name): $($($_.Exception).Message)"
+        }
+
+        $rowCount = if ($response.Results) { @($response.Results).Count } elseif ($response.PSObject.Properties.Name -contains 'Results') { 0 } else { 0 }
+        $iterationResults += [pscustomobject]@{
+            iteration = $i
+            matchCount = $rowCount
+            status = 'completed'
+        }
+    }
+
+    $findings.rules += [pscustomobject]@{
+        ruleId = $directory.Name
+        displayName = $metadata.displayName
+        iterations = $iterationResults
+    }
+    $findings.iterationsRun = $iterationsToRun
+}
+
+$findings.completedAt = (Get-Date).ToUniversalTime().ToString('o')
+$findings | ConvertTo-Json -Depth 10 | Set-Content -Path $OutputPath -Encoding utf8
+Write-Output "Simulation results written to $OutputPath"

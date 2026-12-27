@@ -1,0 +1,47 @@
+{
+  "name": "Defender production merge protection",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/main"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "pull_request",
+      "parameters": {
+        "requiredApprovingReviewCount": 1,
+        "dismissStaleReviewsOnPush": true,
+        "requireCodeOwnerReview": true,
+        "requireLastPushApproval": false,
+        "requiredReviewThreadResolution": true
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strictRequiredStatusChecksPolicy": true,
+        "requiredStatusChecks": [
+          {
+            "context": "Validate Defender Rule",
+            "integration_id": 15368
+          },
+          {
+            "context": "Analyze Existing Rules",
+            "integration_id": 15368
+          },
+          {
+            "context": "Run Live Simulation",
+            "integration_id": 15368
+          }
+        ]
+      }
+    },
+    {
+      "type": "non_fast_forward"
+    }
+  ],
+  "bypass_actors": []
+}

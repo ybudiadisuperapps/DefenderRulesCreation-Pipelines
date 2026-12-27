@@ -1,0 +1,157 @@
+name: Defender Rule Pull Request
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "rules/**"
+      - "config/policy.json"
+      - "schemas/**"
+      - "scripts/**"
+      - "infra/**"
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  checks: write
+  id-token: write
+
+jobs:
+  validate:
+    name: Validate Defender Rule
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate metadata and KQL
+        shell: pwsh
+        run: ./scripts/Validate-DefenderRule.ps1
+
+  overlap:
+    name: Analyze Existing Rules
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read policy
+        id: policy
+        env:
+          OVERLAP_ANALYSIS_ENABLED: ${{ vars.OVERLAP_ANALYSIS_ENABLED }}
+        shell: pwsh
+        run: |
+          $policy = Get-Content ./config/policy.json -Raw | ConvertFrom-Json
+          $enabled = $policy.overlapAnalysis.enabled
+          if ($env:OVERLAP_ANALYSIS_ENABLED) {
+            $enabled = $env:OVERLAP_ANALYSIS_ENABLED -in @('true','1','yes')
+          }
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - name: Log in to Azure
+        if: steps.policy.outputs.enabled == 'true' && vars.AZURE_CLIENT_ID != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Acquire Defender access token
+        if: steps.policy.outputs.enabled == 'true' && vars.AZURE_CLIENT_ID != ''
+        shell: pwsh
+        run: |
+          $token = az account get-access-token --resource https://api.security.microsoft.com --query accessToken -o tsv
+          "DEFENDER_ACCESS_TOKEN=$token" >> $env:GITHUB_ENV
+      - name: Compare deployed rules
+        shell: pwsh
+        run: |
+          $enabled = '${{ steps.policy.outputs.enabled }}' -eq 'true'
+          ./scripts/Compare-DefenderRules.ps1 -Enabled:$enabled -OutputPath "$env:GITHUB_WORKSPACE/overlap-results.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overlap-results
+          path: overlap-results.json
+
+  simulation:
+    name: Run Live Simulation
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read policy
+        id: policy
+        env:
+          SIMULATION_ENABLED: ${{ vars.SIMULATION_ENABLED }}
+        shell: pwsh
+        run: |
+          $policy = Get-Content ./config/policy.json -Raw | ConvertFrom-Json
+          $enabled = $policy.simulation.enabled
+          if ($env:SIMULATION_ENABLED) {
+            $enabled = $env:SIMULATION_ENABLED -in @('true','1','yes')
+          }
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - name: Log in to Azure
+        if: steps.policy.outputs.enabled == 'true' && vars.AZURE_CLIENT_ID != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Acquire Defender access token
+        if: steps.policy.outputs.enabled == 'true' && vars.AZURE_CLIENT_ID != ''
+        shell: pwsh
+        run: |
+          $token = az account get-access-token --resource https://api.security.microsoft.com --query accessToken -o tsv
+          "DEFENDER_ACCESS_TOKEN=$token" >> $env:GITHUB_ENV
+      - name: Run five live-data iterations
+        shell: pwsh
+        run: |
+          $enabled = '${{ steps.policy.outputs.enabled }}' -eq 'true'
+          ./scripts/Invoke-DefenderRuleSimulation.ps1 -Enabled:$enabled -Iterations 5 -OutputPath "$env:GITHUB_WORKSPACE/simulation-results.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulation-results
+          path: simulation-results.json
+
+  ai-review:
+    name: AI and Human Review Summary
+    needs: [overlap, simulation]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-results"
+          path: .
+          merge-multiple: true
+      - name: Create GitHub App token
+        if: ${{ vars.DEFENDER_APP_ID != '' }}
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.DEFENDER_APP_ID }}
+          private-key: ${{ secrets.DEFENDER_APP_PRIVATE_KEY }}
+      - name: Run AI metadata review
+        env:
+          AI_REVIEW_URL: ${{ vars.AI_REVIEW_URL }}
+          AI_REVIEW_TOKEN: ${{ secrets.AI_REVIEW_TOKEN }}
+        shell: pwsh
+        run: ./scripts/Invoke-AiMetadataReview.ps1 -OutputPath "$env:GITHUB_WORKSPACE/ai-review.json"
+      - name: Publish PR summary
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+        shell: pwsh
+        run: |
+          $overlap = Get-Content ./overlap-results.json -Raw
+          $simulation = Get-Content ./simulation-results.json -Raw
+          $ai = Get-Content ./ai-review.json -Raw
+          $body = @"
+          ## Defender rule review
+
+          - Overlap analysis: see the `overlap-results` artifact.
+          - Live simulation: five iterations for every rule where enabled.
+          - AI review: advisory only. A human must accept all metadata.
+
+          AI review JSON and complete findings are attached as workflow artifacts.
+          "@
+          gh pr comment '${{ github.event.pull_request.number }}' --body "$body"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-review
+          path: ai-review.json

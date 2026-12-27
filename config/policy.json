@@ -1,0 +1,17 @@
+{
+  "overlapAnalysis": {
+    "enabled": true,
+    "adminAllowlist": ["repository-admin"]
+  },
+  "simulation": {
+    "enabled": true,
+    "iterations": 5,
+    "requireLiveProductionData": true,
+    "adminAllowlist": ["repository-admin"]
+  },
+  "deployment": {
+    "environment": "production-defender",
+    "requiredApprovals": 1,
+    "allowAuthorApproval": false
+  }
+}

@@ -1,0 +1,6 @@
+.github/workflows/ @org/security-detection-maintainers
+.github/rulesets/ @org/security-detection-maintainers
+config/ @org/security-detection-maintainers
+infra/ @org/security-detection-maintainers
+scripts/Deploy-DefenderRule.ps1 @org/security-detection-maintainers
+rules/ @org/security-detection-owners

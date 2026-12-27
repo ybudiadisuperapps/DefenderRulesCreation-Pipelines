@@ -1,0 +1,58 @@
+name: Deploy Defender Rules to Production
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rules/**"
+      - "config/policy.json"
+      - "infra/**"
+      - "scripts/Deploy-DefenderRule.ps1"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy to Defender Production
+    runs-on: ubuntu-latest
+    environment: production-defender
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Build and validate Bicep payload
+        shell: pwsh
+        run: |
+          az bicep build --file ./infra/bicep/defender-rule.bicep --stdout | Out-Null
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Acquire Defender access token
+        shell: pwsh
+        run: |
+          $token = az account get-access-token --resource https://api.security.microsoft.com --query accessToken -o tsv
+          "DEFENDER_ACCESS_TOKEN=$token" >> $env:GITHUB_ENV
+      - name: Dry-run changed rules
+        shell: pwsh
+        run: |
+          $changed = git diff --name-only HEAD^ HEAD -- rules
+          $ruleIds = @($changed | Where-Object { $_ } | ForEach-Object { ($_ -split '/')[1] } | Sort-Object -Unique)
+          if ($ruleIds.Count -eq 0) { throw "No changed rule id could be identified" }
+          foreach ($ruleId in $ruleIds) {
+            ./scripts/Deploy-DefenderRule.ps1 -RuleId $ruleId -WhatIf
+          }
+      - name: Deploy changed rules
+        env:
+          DEFENDER_DEPLOYMENT_URL: ${{ vars.DEFENDER_DEPLOYMENT_URL }}
+        shell: pwsh
+        run: |
+          $changed = git diff --name-only HEAD^ HEAD -- rules
+          $ruleIds = @($changed | Where-Object { $_ } | ForEach-Object { ($_ -split '/')[1] } | Sort-Object -Unique)
+          foreach ($ruleId in $ruleIds) {
+            ./scripts/Deploy-DefenderRule.ps1 -RuleId $ruleId
+          }

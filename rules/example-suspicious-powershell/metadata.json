@@ -1,0 +1,23 @@
+{
+  "id": "example-suspicious-powershell",
+  "displayName": "Suspicious PowerShell Download Command",
+  "description": "Detects PowerShell processes using command lines commonly associated with in-memory download and execution.",
+  "severity": "High",
+  "enabled": true,
+  "queryTimeRange": "PT1H",
+  "schedule": "PT1H",
+  "mitre": [
+    {
+      "tactic": "Execution",
+      "technique": "T1059.001"
+    },
+    {
+      "tactic": "Command and Control",
+      "technique": "T1105"
+    }
+  ],
+  "entities": ["Host", "Account", "Process"],
+  "owner": "security-detection-team",
+  "criticality": "High",
+  "reviewCadence": "P90D"
+}

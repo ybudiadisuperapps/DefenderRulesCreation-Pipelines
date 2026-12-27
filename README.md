@@ -1,1 +1,338 @@
-"# DefenderRulesCreation-Pipelines" 
+# Defender Rule CI/CD Pipelines
+
+This repository implements a pull-request-first Microsoft Defender XDR custom detection rule pipeline using GitHub Actions, Bicep metadata packaging, and PowerShell deployment adapters.
+
+## Repository layout
+
+- `rules/<rule-id>/` contains `rule.kql` and `metadata.json`.
+- `config/policy.json` controls overlap and simulation feature switches.
+- `scripts/` contains validation, overlap, simulation, AI review, and deployment adapters.
+- `infra/bicep/` contains the optional immutable deployment payload template.
+- `.github/workflows/` contains pull-request and production deployment automation.
+
+## Creating a rule
+
+1. Create a branch and add `rules/<rule-id>/rule.kql`.
+2. Add `rules/<rule-id>/metadata.json` using the fields in `schemas/rule.metadata.schema.json`.
+3. Open a pull request. The workflow validates metadata and KQL, compares deployed rules, and runs five live-data simulation iterations when enabled.
+4. Review and accept every AI-generated or modified field.
+5. Obtain the independent approval required by the repository ruleset.
+6. Merge to `main` to promote the rule to the protected `production-defender` environment.
+
+## Required GitHub configuration
+
+Configure repository or environment variables:
+
+- `AZURE_CLIENT_ID`
+- `AZURE_TENANT_ID`
+- `DEFENDER_DEPLOYMENT_URL`
+- `DEFENDER_RULE_INVENTORY_URL`
+- `DEFENDER_ADVANCED_HUNTING_URL`
+- `AI_REVIEW_URL` (optional)
+
+Configure repository or environment secrets:
+
+- `AZURE_SUBSCRIPTION_ID`
+- `DEFENDER_APP_ID` (GitHub App ID)
+- `DEFENDER_APP_PRIVATE_KEY` (GitHub App private key)
+
+The Azure identity must use federated identity credentials and have only the Defender permissions required for advanced hunting, deployed-rule inventory, and custom-rule deployment.
+
+## Local validation
+
+```powershell
+pwsh ./scripts/Validate-DefenderRule.ps1
+pwsh ./scripts/Invoke-DefenderRuleSimulation.ps1 -Enabled -Iterations 5
+```
+
+Live simulation requires `DEFENDER_ACCESS_TOKEN`.
+
+## Merge controls
+
+Apply `.github/rulesets/main.json` to the GitHub repository with an administrator account or configure equivalent branch protection. The ruleset requires pull-request reviews, status checks, branch freshness, and blocks merge by the author.
+
+## Step-by-step implementation setup
+
+The following sequence configures the repository and external identities before the first live deployment.
+
+### 1. Create the Microsoft Entra workload identity
+
+Run the provided PowerShell automation after logging in with Azure CLI:
+
+```powershell
+az login
+az account set --tenant "<tenant-id>"
+
+pwsh ./scripts/New-DefenderGitHubWorkloadIdentity.ps1 `
+  -Repository "<owner>/<repository>" `
+  -TenantId "<tenant-id>" `
+  -DisplayName "Defender GitHub Actions"
+```
+
+The script creates or reuses the application registration, creates the service principal,
+and adds the pull-request, `main` branch, and `production-defender` federated
+credentials. The default run writes a summary to
+`defender-workload-identity.json`.
+
+To preview the Entra changes before creation:
+
+```powershell
+pwsh ./scripts/New-DefenderGitHubWorkloadIdentity.ps1 `
+  -Repository "<owner>/<repository>" `
+  -TenantId "<tenant-id>" `
+  -WhatIf
+```
+
+To assign approved Defender application or delegated permissions, supply the
+Defender resource application ID and permission IDs confirmed by the tenant
+administrator:
+
+```powershell
+pwsh ./scripts/New-DefenderGitHubWorkloadIdentity.ps1 `
+  -Repository "<owner>/<repository>" `
+  -TenantId "<tenant-id>" `
+  -DefenderResourceAppId "<approved-resource-app-id>" `
+  -DefenderApplicationPermissionIds @("<approved-app-role-id>") `
+  -DefenderDelegatedPermissionIds @("<approved-delegated-scope-id>") `
+  -GrantAdminConsent
+```
+
+Do not guess Defender permission IDs or resource application IDs. A global
+administrator or privileged role administrator must approve the final permissions
+and, where required, tenant-wide admin consent.
+
+1. Open **Microsoft Entra admin center**.
+2. Create or select an application registration for GitHub Actions.
+3. Record the application/client ID and tenant ID.
+4. Under **Certificates & secrets → Federated credentials**, add credentials for:
+   - Pull requests:
+     `repo:<owner>/<repository>:pull_request`
+   - Production environment:
+     `repo:<owner>/<repository>:environment:production-defender`
+   - `main` branch:
+     `repo:<owner>/<repository>:ref:refs/heads/main`
+5. Set the issuer to `https://token.actions.githubusercontent.com`.
+6. Set the audience to `api://AzureADTokenExchange`.
+7. Obtain approval for only the Defender API permissions required for:
+   - Advanced Hunting read access.
+   - Deployed custom-detection rule read access.
+   - Custom-detection rule create/update access.
+   - Custom-detection rule read access for verification and rollback.
+
+### 2. Confirm the Defender API contracts
+
+With the Defender tenant administrator, confirm and document the exact endpoints for:
+
+- Advanced Hunting: query execution.
+- Rule inventory: deployed rule discovery.
+- Rule deployment: create and update operations.
+- Rule rollback: restore or replace the previous definition.
+
+The implementation defaults to this Advanced Hunting endpoint:
+
+```text
+https://api.security.microsoft.com/api/advancedhunting/run
+```
+
+Do not assume the inventory and deployment URLs are correct. Test them with an approved read-only or staging identity before storing them in GitHub.
+
+### 3. Add GitHub variables
+
+Open **Settings → Secrets and variables → Actions → Variables** and add:
+
+| Name                            | Purpose                                       |
+| ------------------------------- | --------------------------------------------- |
+| `AZURE_CLIENT_ID`               | Microsoft Entra application/client ID         |
+| `AZURE_TENANT_ID`               | Microsoft Entra tenant ID                     |
+| `DEFENDER_ADVANCED_HUNTING_URL` | Approved Advanced Hunting endpoint            |
+| `DEFENDER_RULE_INVENTORY_URL`   | Approved deployed-rule inventory endpoint     |
+| `DEFENDER_DEPLOYMENT_URL`       | Approved custom-detection deployment endpoint |
+| `DEFENDER_APP_ID`               | GitHub App ID                                 |
+| `AI_REVIEW_URL`                 | Optional approved AI review endpoint          |
+| `OVERLAP_ANALYSIS_ENABLED`      | `true` or `false`                             |
+| `SIMULATION_ENABLED`            | `true` or `false`                             |
+
+### 4. Add GitHub secrets
+
+Open **Settings → Secrets and variables → Actions → Secrets** and add:
+
+| Name                       | Purpose                                                           |
+| -------------------------- | ----------------------------------------------------------------- |
+| `AZURE_SUBSCRIPTION_ID`    | Azure subscription ID, only if required by the Azure login action |
+| `DEFENDER_APP_PRIVATE_KEY` | Private key generated for the Defender Rule GitHub App            |
+| `AI_REVIEW_TOKEN`          | Optional token for the approved AI review endpoint                |
+
+Never commit live Defender tokens or private keys.
+
+### 5. Create and install the GitHub App
+
+1. Open **GitHub → Settings → Developer settings → GitHub Apps**.
+2. Create an app named `Defender Rule Automation`.
+3. Grant repository permissions for:
+   - Pull requests: read/write.
+   - Issues: read/write.
+   - Checks: read/write.
+   - Contents: read.
+4. Subscribe to pull request and check-run events.
+5. Install the app on this repository.
+6. Record the app ID as `DEFENDER_APP_ID`.
+7. Generate a private key.
+8. Store the private key as `DEFENDER_APP_PRIVATE_KEY`.
+
+### 6. Configure the production environment
+
+1. Open **Settings → Environments**.
+2. Create `production-defender`.
+3. Add required reviewers.
+4. Configure approval so the deployment author cannot approve their own deployment.
+5. Restrict the environment to the `main` branch.
+6. Keep the environment protection enabled until the staging and rollout process is complete.
+
+### 7. Configure CODEOWNERS teams
+
+Update [.github/CODEOWNERS](.github/CODEOWNERS):
+
+- Replace `org/security-detection-maintainers` with the GitHub team that owns workflows, configuration, infrastructure, and deployment scripts.
+- Replace `org/security-detection-owners` with the GitHub team that owns detection rules.
+- Confirm that every listed team has write access to the repository.
+
+### 8. Apply branch protection
+
+Authenticate GitHub CLI:
+
+```powershell
+gh auth login
+```
+
+Apply the repository ruleset:
+
+```powershell
+pwsh ./scripts/Set-GitHubRuleset.ps1 `
+  -Repository "<owner>/<repository>"
+```
+
+The user running this command must have repository administration permission.
+
+Verify under **Settings → Rules → Rulesets**:
+
+- Direct pushes to `main` are blocked.
+- Pull requests are required.
+- One independent approval is required.
+- Stale approvals are dismissed.
+- CODEOWNER approval is required.
+- Required checks are enforced:
+  - `Validate Defender Rule`
+  - `Analyze Existing Rules`
+  - `Run Live Simulation`
+- Branch freshness is required.
+- No bypass actor can merge without review.
+
+### 9. Validate locally
+
+Run the implementation smoke test:
+
+```powershell
+pwsh ./scripts/Test-Implementation.ps1
+```
+
+Run the rule validator directly:
+
+```powershell
+pwsh ./scripts/Validate-DefenderRule.ps1
+```
+
+Compile the Bicep template:
+
+```powershell
+az bicep build `
+  --file ./infra/bicep/defender-rule.bicep `
+  --stdout
+```
+
+Do not continue until the local validation and Bicep compilation succeed.
+
+### 10. Test read-only live access
+
+Before enabling pull-request simulation:
+
+1. Configure `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID`.
+2. Confirm the identity can acquire a Defender API token.
+3. Test Advanced Hunting with a tightly bounded historical query.
+4. Confirm that live simulation performs only read operations.
+5. Confirm that the workflow does not export raw query rows to GitHub artifacts.
+6. Confirm that only aggregate match counts and bounded sanitized summaries are published.
+
+### 11. Create a test pull request
+
+Create a test branch:
+
+```powershell
+git switch -c test/defender-pipeline
+git add .
+git commit -m "Test Defender detection rule pipeline"
+git push -u origin test/defender-pipeline
+```
+
+Open a pull request into `main`. Verify:
+
+- `Validate Defender Rule` passes.
+- `Analyze Existing Rules` retrieves or clearly reports disabled/inaccessible inventory data.
+- `Run Live Simulation` executes five historical schedule-aligned iterations.
+- `AI and Human Review Summary` publishes its advisory findings.
+- No raw production telemetry is exposed in comments or artifacts.
+
+An independent reviewer must accept the rule metadata and approve the pull request.
+
+### 12. Approve and merge
+
+Merge only when:
+
+- Required status checks pass.
+- An independent, non-author approval exists.
+- CODEOWNER approval exists.
+- Review threads are resolved.
+- The branch is current with `main`.
+- The live simulation findings have been reviewed.
+- No deployed rule materially overlaps the proposed rule without accepted justification.
+
+### 13. Dry-run production deployment
+
+Before real deployment, run the example rule manually:
+
+```powershell
+pwsh ./scripts/Deploy-DefenderRule.ps1 `
+  -RuleId "example-suspicious-powershell" `
+  -WhatIf
+```
+
+Inspect the output and confirm:
+
+- The rule ID and metadata are correct.
+- The KQL payload is expected.
+- The deployment endpoint is authorized.
+- The service identity has only the required permissions.
+
+### 14. Approve the first production deployment
+
+After merging the test pull request:
+
+1. Open **Actions → Deploy Defender Rules to Production**.
+2. Confirm the workflow starts on `main`.
+3. Confirm the `production-defender` environment requests independent approval.
+4. Verify the Bicep build check.
+5. Verify the dry-run step.
+6. Require an authorized reviewer to approve the environment deployment.
+7. Confirm the deployment script targets the intended tenant and endpoint.
+
+### 15. Verify and retain the audit trail
+
+After deployment:
+
+1. Open the Defender portal and locate the deployed rule.
+2. Compare its ID, name, description, schedule, query time range, entities, severity, and MITRE metadata with repository metadata.
+3. Confirm the rule query matches `rule.kql`.
+4. Confirm the workflow run and environment approval are retained.
+5. Retain the overlap and simulation artifacts where tenant policy permits.
+6. Document the deployed rule ID and deployment commit SHA.
+
+The first live deployment must remain blocked until the Defender API endpoint contract, permissions, and dry-run behavior are validated against the target tenant.
