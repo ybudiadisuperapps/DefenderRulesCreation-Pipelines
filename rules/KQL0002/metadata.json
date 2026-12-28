@@ -20,13 +20,7 @@
       "technique": "T1059"
     }
   ],
-  "entities": [
-    "File",
-    "Host",
-    "IP",
-    "Process",
-    "URL"
-  ],
+  "entities": ["File", "Host", "IP", "Process", "URL"],
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",

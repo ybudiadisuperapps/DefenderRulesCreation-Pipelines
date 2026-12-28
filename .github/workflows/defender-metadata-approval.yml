@@ -1,0 +1,96 @@
+name: Approve Defender Rule Metadata
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: Pull request number
+        required: true
+        type: string
+      rule_id:
+        description: Rule ID
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  approve:
+    name: Approve metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify pull request belongs to this repository
+        id: verify
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ inputs.pull_request_number }}
+        shell: pwsh
+        run: |
+          $pr = gh pr view $env:PULL_REQUEST_NUMBER --repo '${{ github.repository }}' --json headRepository,headRepositoryOwner,headRefName,author
+          $prObject = $pr | ConvertFrom-Json
+          if ($prObject.headRepository.nameWithOwner -ne '${{ github.repository }}') {
+            throw "Only pull requests from this repository are supported."
+          }
+          gh pr checkout $env:PULL_REQUEST_NUMBER --repo '${{ github.repository }}'
+
+      - name: Execute metadata approval
+        id: approve
+        if: steps.verify.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          ./scripts/Set-DefenderMetadataApproval.ps1 `
+            -RuleId '${{ inputs.rule_id }}'
+
+      - name: Commit approved metadata
+        id: commit
+        if: steps.approve.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ inputs.pull_request_number }}
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all -- "rules/${{ inputs.rule_id }}/metadata.json"
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Approve metadata for ${{ inputs.rule_id }}"
+            git push
+          }
+
+      - name: Publish success feedback
+        if: steps.approve.outcome == 'success' && steps.commit.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ inputs.pull_request_number }}
+        shell: pwsh
+        run: |
+          $body = @"
+          ## Success
+
+          `metadataApproved` was changed to `true` for `${{ inputs.rule_id }}`.
+          The approval was confirmed and committed where needed on the pull request branch.
+          "@
+          gh pr comment $env:PULL_REQUEST_NUMBER --repo '${{ github.repository }}' --body "$body"
+
+      - name: Publish failure feedback
+        if: steps.verify.outcome != 'success' || steps.approve.outcome != 'success' || steps.commit.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ inputs.pull_request_number }}
+        shell: pwsh
+        run: |
+          $body = @"
+          ## Failed
+
+          Metadata approval for `${{ inputs.rule_id }}` did not complete.
+          No metadata approval change was guaranteed. Review the
+          [approval workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+          "@
+          gh pr comment $env:PULL_REQUEST_NUMBER --repo '${{ github.repository }}' --body "$body"

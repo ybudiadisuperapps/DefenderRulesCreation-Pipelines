@@ -18,6 +18,10 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 4. Set `metadataApproved` to `true` to accept the generated metadata.
    The `Validate Defender Rule` job posts or updates a PR comment listing every
    pending metadata draft and the exact field to change.
+   Each pending draft also includes an **Approve** workflow link next to the sentence
+   "This changes `metadataApproved` to `true`". The workflow executes
+   `scripts/Set-DefenderMetadataApproval.ps1`, commits the change to the PR branch,
+   and posts success or failure feedback on the pull request.
 5. The workflow validates metadata and KQL, compares deployed rules, and runs five live-data simulation iterations when enabled.
 6. Obtain the independent approval required by the repository ruleset.
 7. Merge to `main` to promote the rule to the protected `production-defender` environment.
@@ -91,7 +95,7 @@ the exact subject claims reported by `azure/login`:
 pwsh ./scripts/New-DefenderGitHubWorkloadIdentity.ps1 `
   -Repository "<owner>/<repository>" `
   -TenantId "<tenant-id>" `
-  -AdditionalFederatedCredentialSubjects @(
+  -AdditionalIdentitySubjects @(
     "repo:<owner>@<owner-id>/<repository>@<repository-id>:pull_request",
     "repo:<owner>@<owner-id>/<repository>@<repository-id>:ref:refs/heads/main",
     "repo:<owner>@<owner-id>/<repository>@<repository-id>:environment:production-defender"
@@ -169,27 +173,27 @@ Do not assume the inventory and deployment URLs are correct. Test them with an a
 
 Open **Settings → Secrets and variables → Actions → Variables** and add:
 
-| Name                            | Purpose                                       |
-| ------------------------------- | --------------------------------------------- |
-| `AZURE_CLIENT_ID`               | Microsoft Entra application/client ID         |
-| `AZURE_TENANT_ID`               | Microsoft Entra tenant ID                     |
-| `DEFENDER_ADVANCED_HUNTING_URL` | Approved Advanced Hunting endpoint            |
-| `DEFENDER_RULE_INVENTORY_URL`   | `https://graph.microsoft.com/v1.0/security/rules/detectionRules` |
-| `DEFENDER_DEPLOYMENT_URL`       | `https://graph.microsoft.com/v1.0/security/rules/detectionRules` |
-| `DEFENDER_DEPLOYMENT_ENABLED` | Set to `true` only after the deployment endpoint contract is confirmed |
-| `DEFENDER_APP_ID`               | GitHub App ID                                 |
-| `AI_REVIEW_URL`                 | Optional approved AI review endpoint          |
-| `OVERLAP_ANALYSIS_ENABLED`      | `true` or `false`                             |
-| `SIMULATION_ENABLED`            | `true` or `false`                             |
+| Name                            | Purpose                                                                |
+| ------------------------------- | ---------------------------------------------------------------------- |
+| `AZURE_CLIENT_ID`               | Microsoft Entra application/client ID                                  |
+| `AZURE_TENANT_ID`               | Microsoft Entra tenant ID                                              |
+| `DEFENDER_ADVANCED_HUNTING_URL` | Approved Advanced Hunting endpoint                                     |
+| `DEFENDER_RULE_INVENTORY_URL`   | `https://graph.microsoft.com/v1.0/security/rules/detectionRules`       |
+| `DEFENDER_DEPLOYMENT_URL`       | `https://graph.microsoft.com/v1.0/security/rules/detectionRules`       |
+| `DEFENDER_DEPLOYMENT_ENABLED`   | Set to `true` only after the deployment endpoint contract is confirmed |
+| `DEFENDER_APP_ID`               | GitHub App ID                                                          |
+| `AI_REVIEW_URL`                 | Optional approved AI review endpoint                                   |
+| `OVERLAP_ANALYSIS_ENABLED`      | `true` or `false`                                                      |
+| `SIMULATION_ENABLED`            | `true` or `false`                                                      |
 
 ### 4. Add GitHub secrets
 
 Open **Settings → Secrets and variables → Actions → Secrets** and add:
 
-| Name                       | Purpose                                                           |
-| -------------------------- | ----------------------------------------------------------------- |
-| `DEFENDER_APP_PRIVATE_KEY` | Private key generated for the Defender Rule GitHub App            |
-| `AI_REVIEW_TOKEN`          | Optional token for the approved AI review endpoint                |
+| Name                       | Purpose                                                |
+| -------------------------- | ------------------------------------------------------ |
+| `DEFENDER_APP_PRIVATE_KEY` | Private key generated for the Defender Rule GitHub App |
+| `AI_REVIEW_TOKEN`          | Optional token for the approved AI review endpoint     |
 
 Never commit live Defender tokens or private keys.
 
@@ -295,6 +299,7 @@ Before enabling pull-request simulation:
    The script prompts for the secret, verifies
    `AdvancedHunting.Read.All` in the token, and runs `print test=1`.
    Do not place the secret in source control or GitHub variables.
+
 3. Test Advanced Hunting with a tightly bounded historical query.
 4. Confirm that live simulation performs only read operations.
 5. Confirm that the workflow does not export raw query rows to GitHub artifacts.
