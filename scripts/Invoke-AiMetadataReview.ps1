@@ -23,9 +23,18 @@ if (-not $env:AI_REVIEW_URL) {
 
 $rules = @()
 foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
+    $preferredKqlPath = Join-Path $directory.FullName 'rule.kql'
+    $kqlFiles = @(
+        if (Test-Path $preferredKqlPath) {
+            Get-Item $preferredKqlPath
+        } else {
+            Get-ChildItem -Path $directory.FullName -Filter '*.kql' -File
+        }
+    )
+    if ($kqlFiles.Count -ne 1) { throw "Rule '$($directory.Name)' must contain exactly one .kql file" }
     $rules += [pscustomobject]@{
         metadata = (Get-Content (Join-Path $directory.FullName 'metadata.json') -Raw | ConvertFrom-Json)
-        kql = (Get-Content (Join-Path $directory.FullName 'rule.kql') -Raw).Trim()
+        kql = (Get-Content $kqlFiles[0].FullName -Raw).Trim()
     }
 }
 

@@ -24,7 +24,16 @@ $inventoryEndpoint = $env:DEFENDER_RULE_INVENTORY_URL
 $candidateRules = Get-ChildItem -Path $RuleRoot -Directory
 
 foreach ($directory in $candidateRules) {
-    $kql = (Get-Content (Join-Path $directory.FullName 'rule.kql') -Raw).ToLowerInvariant()
+    $preferredKqlPath = Join-Path $directory.FullName 'rule.kql'
+    $kqlFiles = @(
+        if (Test-Path $preferredKqlPath) {
+            Get-Item $preferredKqlPath
+        } else {
+            Get-ChildItem -Path $directory.FullName -Filter '*.kql' -File
+        }
+    )
+    if ($kqlFiles.Count -ne 1) { throw "Rule '$($directory.Name)' must contain exactly one .kql file" }
+    $kql = (Get-Content $kqlFiles[0].FullName -Raw).ToLowerInvariant()
     $normalized = (($kql -replace '[^a-z0-9_]',' ') -split '\s+' | Where-Object { $_ }) -join ' '
     $inventory = @()
 

@@ -21,7 +21,23 @@ function Get-Title {
 }
 
 foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
-    $kqlPath = Join-Path $directory.FullName 'rule.kql'
+    $preferredKqlPath = Join-Path $directory.FullName 'rule.kql'
+    $kqlFiles = @(
+        if (Test-Path $preferredKqlPath) {
+            Get-Item $preferredKqlPath
+        } else {
+            Get-ChildItem -Path $directory.FullName -Filter '*.kql' -File
+        }
+    )
+    if ($kqlFiles.Count -ne 1) {
+        if ($kqlFiles.Count -eq 0) {
+            Write-Error "No KQL file found in $($directory.FullName)"
+        } else {
+            Write-Error "Rule directory $($directory.FullName) must contain exactly one KQL file"
+        }
+        continue
+    }
+    $kqlPath = $kqlFiles[0].FullName
     $metadataPath = Join-Path $directory.FullName 'metadata.json'
 
     if (-not (Test-Path $kqlPath) -or (Test-Path $metadataPath)) {

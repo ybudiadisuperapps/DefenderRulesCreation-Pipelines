@@ -33,7 +33,16 @@ if (-not $token) {
 
 foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
     $metadata = Get-Content (Join-Path $directory.FullName 'metadata.json') -Raw | ConvertFrom-Json
-    $baseQuery = (Get-Content (Join-Path $directory.FullName 'rule.kql') -Raw).Trim()
+    $preferredKqlPath = Join-Path $directory.FullName 'rule.kql'
+    $kqlFiles = @(
+        if (Test-Path $preferredKqlPath) {
+            Get-Item $preferredKqlPath
+        } else {
+            Get-ChildItem -Path $directory.FullName -Filter '*.kql' -File
+        }
+    )
+    if ($kqlFiles.Count -ne 1) { throw "Rule '$($directory.Name)' must contain exactly one .kql file" }
+    $baseQuery = (Get-Content $kqlFiles[0].FullName -Raw).Trim()
     $iterationResults = @()
     $hours = 1
     if ($metadata.schedule -match '^PT([0-9]+)H$') { $hours = [int]$Matches[1] }
