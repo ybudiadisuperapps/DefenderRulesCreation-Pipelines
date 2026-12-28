@@ -21,6 +21,20 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 
 ## Required GitHub configuration
 
+The repository variables can be configured with the provided PowerShell script:
+
+```powershell
+pwsh ./scripts/Set-GitHubVariables.ps1 `
+  -DefenderRuleInventoryUrl "<approved-inventory-url>" `
+  -DefenderDeploymentUrl "<approved-deployment-url>" `
+  -DefenderAppId "<github-app-id>"
+```
+
+The script defaults `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and
+`DEFENDER_ADVANCED_HUNTING_URL` for this implementation. Add `-AiReviewUrl`
+if an approved AI review endpoint is available. Use `-WhatIf` to preview the
+repository variable changes.
+
 Configure repository or environment variables:
 
 - `AZURE_CLIENT_ID`
@@ -60,8 +74,7 @@ The following sequence configures the repository and external identities before 
 Run the provided PowerShell automation after logging in with Azure CLI:
 
 ```powershell
-az login
-az account set --tenant "<tenant-id>"
+az login --tenant "<tenant-id>"
 
 pwsh ./scripts/New-DefenderGitHubWorkloadIdentity.ps1 `
   -Repository "<owner>/<repository>" `
