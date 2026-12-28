@@ -33,10 +33,49 @@ function Assert-AzureCli {
     }
 
     if ($Tenant) {
-        az account set --tenant $Tenant
-        if ($LASTEXITCODE -ne 0) {
-            throw "Unable to set Azure CLI tenant '$Tenant'."
+        $subscriptionId = az account list --all --query "[?tenantId=='$Tenant'].id | [0]" -o tsv
+        if ($LASTEXITCODE -ne 0 -or -not $subscriptionId) {
+            throw "Azure CLI is not logged in to tenant '$Tenant'. Run 'az login --tenant $Tenant' and try again."
         }
+
+        az account set --subscription $subscriptionId
+        if ($LASTEXITCODE -ne 0) {
+            throw "Unable to select a subscription for Azure CLI tenant '$Tenant'."
+        }
+
+        $activeTenant = az account show --query tenantId -o tsv
+        if ($LASTEXITCODE -ne 0 -or $activeTenant -ne $Tenant) {
+            throw "Unable to activate Azure CLI tenant '$Tenant'."
+        }
+    }
+}
+
+function Invoke-AzRestWithJsonBody {
+    param(
+        [Parameter(Mandatory)]
+        [ValidateSet("POST", "PATCH")]
+        [string]$Method,
+
+        [Parameter(Mandatory)]
+        [string]$Uri,
+
+        [Parameter(Mandatory)]
+        [string]$JsonBody
+    )
+
+    $bodyPath = Join-Path ([System.IO.Path]::GetTempPath()) ("defender-workload-$([guid]::NewGuid()).json")
+    [System.IO.File]::WriteAllText($bodyPath, $JsonBody, [System.Text.UTF8Encoding]::new($false))
+
+    try {
+        az rest `
+            --method $Method `
+            --uri $Uri `
+            --headers "Content-Type=application/json" "Accept=application/json" `
+            --body "@$bodyPath" *> $null
+        return $LASTEXITCODE
+    }
+    finally {
+        Remove-Item -LiteralPath $bodyPath -Force -ErrorAction SilentlyContinue
     }
 }
 
@@ -79,6 +118,10 @@ function Get-ServicePrincipalOrCreate {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$ApplicationId)
 
+    if ($ApplicationId -match '^<.*>$') {
+        return [pscustomobject]@{ id = "<dry-run-service-principal-id>" }
+    }
+
     $servicePrincipal = az ad sp show --id $ApplicationId 2>$null | ConvertFrom-Json
     if ($servicePrincipal) {
         return $servicePrincipal
@@ -103,6 +146,11 @@ function Add-FederatedCredential {
         [string]$Subject
     )
 
+    if ($ApplicationObjectId -match '^<.*>$') {
+        Write-Output "DRY-RUN: Add federated credential '$Name' for subject '$Subject'."
+        return
+    }
+
     $existing = az ad app federated-credential list --id $ApplicationObjectId |
         ConvertFrom-Json |
         Where-Object { $_.name -eq $Name }
@@ -125,13 +173,12 @@ function Add-FederatedCredential {
         description = "GitHub Actions workload identity for $Repository"
     } | ConvertTo-Json -Compress -Depth 5
 
-    az rest `
-        --method POST `
-        --uri "https://graph.microsoft.com/v1.0/applications/$ApplicationObjectId/federatedIdentityCredentials" `
-        --headers "Content-Type=application/json" `
-        --body $credential
+    $restExitCode = Invoke-AzRestWithJsonBody `
+        -Method "POST" `
+        -Uri "https://graph.microsoft.com/v1.0/applications/$ApplicationObjectId/federatedIdentityCredentials" `
+        -JsonBody $credential
 
-    if ($LASTEXITCODE -ne 0) {
+    if ($restExitCode -ne 0) {
         throw "Unable to add federated identity credential '$Name'."
     }
     Write-Output "Federated credential '$Name' created."
@@ -199,13 +246,12 @@ function Add-DefenderRequiredResourceAccess {
         return
     }
 
-    az rest `
-        --method PATCH `
-        --uri "https://graph.microsoft.com/v1.0/applications/$ApplicationObjectId" `
-        --headers "Content-Type=application/json" `
-        --body $body
+    $restExitCode = Invoke-AzRestWithJsonBody `
+        -Method "PATCH" `
+        -Uri "https://graph.microsoft.com/v1.0/applications/$ApplicationObjectId" `
+        -JsonBody $body
 
-    if ($LASTEXITCODE -ne 0) {
+    if ($restExitCode -ne 0) {
         throw "Unable to update Defender required resource access."
     }
     Write-Output "Defender required resource access updated."
@@ -230,17 +276,17 @@ $servicePrincipal = Get-ServicePrincipalOrCreate -ApplicationId $applicationId
 Add-FederatedCredential `
     -ApplicationObjectId $applicationObjectId `
     -Name "github-pull-request" `
-    -Subject "repo:$Repository:pull_request"
+    -Subject "repo:${Repository}:pull_request"
 
 Add-FederatedCredential `
     -ApplicationObjectId $applicationObjectId `
     -Name "github-production-defender" `
-    -Subject "repo:$Repository:environment:production-defender"
+    -Subject "repo:${Repository}:environment:production-defender"
 
 Add-FederatedCredential `
     -ApplicationObjectId $applicationObjectId `
     -Name "github-main" `
-    -Subject "repo:$Repository:ref:refs/heads/main"
+    -Subject "repo:${Repository}:ref:refs/heads/main"
 
 Add-DefenderRequiredResourceAccess `
     -ApplicationObjectId $applicationObjectId `
@@ -274,15 +320,18 @@ $summary = [ordered]@{
     servicePrincipalObjectId = [string]$servicePrincipal.id
     repository = $Repository
     federatedSubjects = @(
-        "repo:$Repository:pull_request",
-        "repo:$Repository:environment:production-defender",
-        "repo:$Repository:ref:refs/heads/main"
+        "repo:${Repository}:pull_request",
+        "repo:${Repository}:environment:production-defender",
+        "repo:${Repository}:ref:refs/heads/main"
     )
     adminConsentRequested = [bool]$GrantAdminConsent
 }
 
 $outputPath = Join-Path $PWD "defender-workload-identity.json"
-$summary | ConvertTo-Json -Depth 8 | Set-Content -Path $outputPath -Encoding utf8
-
-Write-Output "Workload identity summary written to $outputPath"
+if ($PSCmdlet.ShouldProcess($outputPath, "Write workload identity summary")) {
+    $summary | ConvertTo-Json -Depth 8 | Set-Content -Path $outputPath -Encoding utf8
+    Write-Output "Workload identity summary written to $outputPath"
+} else {
+    Write-Output "DRY-RUN: Workload identity summary would be written to $outputPath"
+}
 $summary | ConvertTo-Json -Depth 8

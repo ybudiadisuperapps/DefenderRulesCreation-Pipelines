@@ -18,7 +18,8 @@ try {
         './scripts/Deploy-DefenderRule.ps1',
         './scripts/Invoke-AiMetadataReview.ps1',
         './scripts/Set-GitHubRuleset.ps1',
-        './scripts/New-DefenderGitHubWorkloadIdentity.ps1'
+        './scripts/New-DefenderGitHubWorkloadIdentity.ps1',
+        './scripts/Set-GitHubVariables.ps1'
     )) {
         $tokens = $null
         $errors = $null
