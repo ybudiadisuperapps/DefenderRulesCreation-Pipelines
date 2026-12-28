@@ -54,10 +54,20 @@ foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
         $start = $end.AddHours(-$hours)
         $windowQuery = "$baseQuery`n| where Timestamp between (datetime('$($start.ToString('o'))') .. datetime('$($end.ToString('o'))'))"
         $body = @{ Query = $windowQuery } | ConvertTo-Json -Compress
-        try {
-            $response = Invoke-RestMethod -Method Post -Uri $advancedHuntingUrl -Headers $headers -Body $body -TimeoutSec 300
-        } catch {
-            throw "Live simulation iteration $i failed for $($directory.Name): $($($_.Exception).Message)"
+        $response = $null
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+                $response = Invoke-RestMethod -Method Post -Uri $advancedHuntingUrl -Headers $headers -Body $body -TimeoutSec 300
+                break
+            } catch {
+                $statusCode = if ($_.Exception.Response) { [string]$_.Exception.Response.StatusCode } else { "" }
+                $details = if ($_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+                if ($attempt -lt 3 -and $statusCode -match '500|502|503|504') {
+                    Start-Sleep -Seconds ([Math]::Pow(2, $attempt))
+                    continue
+                }
+                throw "Live simulation iteration $i failed for $($directory.Name). Status: $statusCode. Response: $details"
+            }
         }
 
         $rowCount = if ($response.Results) { @($response.Results).Count } elseif ($response.PSObject.Properties.Name -contains 'Results') { 0 } else { 0 }
