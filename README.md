@@ -4,7 +4,7 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 
 ## Repository layout
 
-- `rules/<rule-id>/` contains `rule.kql` and `metadata.json`.
+- `rules/<rule-id>/` contains one `.kql` file and optionally `metadata.json`.
 - `config/policy.json` controls overlap and simulation feature switches.
 - `scripts/` contains validation, overlap, simulation, AI review, and deployment adapters.
 - `infra/bicep/` contains the optional immutable deployment payload template.
@@ -12,7 +12,7 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 
 ## Creating a rule
 
-1. Create a branch and add `rules/<rule-id>/rule.kql`.
+1. Create a branch and add exactly one KQL file under `rules/<rule-id>/`, for example `rules/<rule-id>/Detection.kql`.
 2. Open a pull request. The workflow generates `rules/<rule-id>/metadata.json` from the KQL.
 3. Review every generated field against `schemas/rule.metadata.schema.json`.
 4. Set `metadataApproved` to `true` to accept the generated metadata.
