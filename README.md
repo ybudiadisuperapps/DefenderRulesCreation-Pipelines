@@ -13,11 +13,12 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 ## Creating a rule
 
 1. Create a branch and add `rules/<rule-id>/rule.kql`.
-2. Add `rules/<rule-id>/metadata.json` using the fields in `schemas/rule.metadata.schema.json`.
-3. Open a pull request. The workflow validates metadata and KQL, compares deployed rules, and runs five live-data simulation iterations when enabled.
-4. Review and accept every AI-generated or modified field.
-5. Obtain the independent approval required by the repository ruleset.
-6. Merge to `main` to promote the rule to the protected `production-defender` environment.
+2. Open a pull request. The workflow generates `rules/<rule-id>/metadata.json` from the KQL.
+3. Review every generated field against `schemas/rule.metadata.schema.json`.
+4. Set `metadataApproved` to `true` to accept the generated metadata.
+5. The workflow validates metadata and KQL, compares deployed rules, and runs five live-data simulation iterations when enabled.
+6. Obtain the independent approval required by the repository ruleset.
+7. Merge to `main` to promote the rule to the protected `production-defender` environment.
 
 ## Required GitHub configuration
 

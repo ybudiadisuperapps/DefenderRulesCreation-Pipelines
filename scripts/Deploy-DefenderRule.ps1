@@ -13,6 +13,9 @@ if (-not (Test-Path $directory)) { throw "Rule '$RuleId' was not found" }
 $metadataPath = Join-Path $directory 'metadata.json'
 $kqlPath = Join-Path $directory 'rule.kql'
 $metadata = Get-Content $metadataPath -Raw | ConvertFrom-Json
+if ($metadata.metadataApproved -ne $true) {
+    throw "Rule '$RuleId' metadata has not been approved. Set metadataApproved to true after human review."
+}
 $query = (Get-Content $kqlPath -Raw).Trim()
 
 $payload = [ordered]@{
