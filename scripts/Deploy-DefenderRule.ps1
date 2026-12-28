@@ -14,12 +14,6 @@ $metadataPath = Join-Path $directory 'metadata.json'
 $kqlPath = Join-Path $directory 'rule.kql'
 $metadata = Get-Content $metadataPath -Raw | ConvertFrom-Json
 $query = (Get-Content $kqlPath -Raw).Trim()
-$token = $env:DEFENDER_ACCESS_TOKEN
-$deployEndpoint = $env:DEFENDER_DEPLOYMENT_URL
-
-if (-not $token -or -not $deployEndpoint) {
-    throw "DEFENDER_ACCESS_TOKEN and DEFENDER_DEPLOYMENT_URL are required"
-}
 
 $payload = [ordered]@{
     id = $metadata.id
@@ -37,6 +31,13 @@ $payload = [ordered]@{
 if ($WhatIf) {
     Write-Output "DRY-RUN: $($payload | ConvertTo-Json -Depth 10 -Compress)"
     exit 0
+}
+
+$token = $env:DEFENDER_ACCESS_TOKEN
+$deployEndpoint = $env:DEFENDER_DEPLOYMENT_URL
+
+if (-not $token -or -not $deployEndpoint) {
+    throw "DEFENDER_ACCESS_TOKEN and DEFENDER_DEPLOYMENT_URL are required"
 }
 
 $headers = @{ Authorization = "Bearer $token"; Accept = 'application/json'; 'Content-Type' = 'application/json' }
