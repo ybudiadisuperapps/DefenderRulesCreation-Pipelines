@@ -19,5 +19,6 @@
   "entities": ["Host", "Account", "Process"],
   "owner": "security-detection-team",
   "criticality": "High",
-  "reviewCadence": "P90D"
+  "reviewCadence": "P90D",
+  "metadataApproved": true
 }

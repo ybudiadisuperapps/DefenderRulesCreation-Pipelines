@@ -16,9 +16,13 @@ foreach ($directory in $ruleDirectories) {
     $kqlPath = Join-Path $directory.FullName 'rule.kql'
 
     if (-not (Test-Path $metadataPath)) {
-        Write-Output "::error::$directory/metadata.json is missing"
-        $failed = $true
-        continue
+        & "$PSScriptRoot/New-DefenderRuleMetadata.ps1" -RuleRoot $RuleRoot -Write
+        if (-not (Test-Path $metadataPath)) {
+            Write-Output "::error::$directory/metadata.json could not be generated"
+            $failed = $true
+            continue
+        }
+        Write-Output "::warning::$directory/metadata.json was generated from rule.kql and requires human approval"
     }
     if (-not (Test-Path $kqlPath)) {
         Write-Output "::error::$directory/rule.kql is missing"
@@ -34,7 +38,7 @@ foreach ($directory in $ruleDirectories) {
         continue
     }
 
-    $required = @('id','displayName','description','severity','enabled','queryTimeRange','schedule','mitre','entities','owner','criticality','reviewCadence')
+    $required = @('id','displayName','description','severity','enabled','queryTimeRange','schedule','mitre','entities','owner','criticality','reviewCadence','metadataApproved')
     foreach ($name in $required) {
         if (-not ($metadata.PSObject.Properties.Name -contains $name)) {
             Write-Output "::error::$metadataPath is missing required property '$name'"
@@ -60,6 +64,10 @@ foreach ($directory in $ruleDirectories) {
     }
     if ($metadata.schedule -notmatch '^PT([0-9]+H|[0-9]+M)$') {
         Write-Output "::error::Invalid schedule '$($metadata.schedule)'"
+        $failed = $true
+    }
+    if ($metadata.metadataApproved -ne $true) {
+        Write-Output "::error::$metadataPath metadataApproved must be true after human review"
         $failed = $true
     }
 

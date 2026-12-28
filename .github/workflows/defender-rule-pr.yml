@@ -11,7 +11,7 @@ on:
       - "infra/**"
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
   issues: write
   checks: write
@@ -23,6 +23,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          fetch-depth: 0
+      - name: Create GitHub App token
+        if: ${{ vars.DEFENDER_APP_ID != '' && github.event.pull_request.head.repo.full_name == github.repository }}
+        id: metadata-app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.DEFENDER_APP_ID }}
+          private-key: ${{ secrets.DEFENDER_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+      - name: Generate missing metadata drafts
+        shell: pwsh
+        run: ./scripts/New-DefenderRuleMetadata.ps1 -RuleRoot ./rules -Write
+      - name: Commit metadata drafts
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ steps.metadata-app-token.outputs.token || github.token }}
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all -- rules
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Output "No staged metadata changes."
+            exit 0
+          }
+          git commit -m "Generate missing Defender rule metadata drafts"
+          git push https://x-access-token:${env:GH_TOKEN}@github.com/${{ github.event.pull_request.head.repo.full_name }}.git HEAD:${{ github.event.pull_request.head.ref }}
       - name: Validate metadata and KQL
         shell: pwsh
         run: ./scripts/Validate-DefenderRule.ps1

@@ -13,6 +13,8 @@ $review = [ordered]@{
     findings = @()
 }
 
+& "$PSScriptRoot/New-DefenderRuleMetadata.ps1" -RuleRoot $RuleRoot -Write
+
 if (-not $env:AI_REVIEW_URL) {
     $review.findings = @('AI review disabled: AI_REVIEW_URL is not configured')
     $review | ConvertTo-Json -Depth 8 | Set-Content -Path $OutputPath -Encoding utf8
