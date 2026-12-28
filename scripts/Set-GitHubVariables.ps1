@@ -46,6 +46,7 @@ $variables = [ordered]@{
     DEFENDER_RULE_INVENTORY_URL = $DefenderRuleInventoryUrl
     DEFENDER_DEPLOYMENT_URL = $DefenderDeploymentUrl
     DEFENDER_APP_ID = $DefenderAppId
+    DEFENDER_DEPLOYMENT_ENABLED = 'false'
     OVERLAP_ANALYSIS_ENABLED = $OverlapAnalysisEnabled.ToString().ToLowerInvariant()
     SIMULATION_ENABLED = $SimulationEnabled.ToString().ToLowerInvariant()
 }

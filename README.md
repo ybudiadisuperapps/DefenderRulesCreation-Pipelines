@@ -174,6 +174,7 @@ Open **Settings → Secrets and variables → Actions → Variables** and add:
 | `DEFENDER_ADVANCED_HUNTING_URL` | Approved Advanced Hunting endpoint            |
 | `DEFENDER_RULE_INVENTORY_URL`   | Approved deployed-rule inventory endpoint     |
 | `DEFENDER_DEPLOYMENT_URL`       | Approved custom-detection deployment endpoint |
+| `DEFENDER_DEPLOYMENT_ENABLED` | Set to `true` only after the deployment endpoint contract is confirmed |
 | `DEFENDER_APP_ID`               | GitHub App ID                                 |
 | `AI_REVIEW_URL`                 | Optional approved AI review endpoint          |
 | `OVERLAP_ANALYSIS_ENABLED`      | `true` or `false`                             |

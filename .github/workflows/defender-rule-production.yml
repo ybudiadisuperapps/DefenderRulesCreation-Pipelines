@@ -62,6 +62,7 @@ jobs:
       - name: Deploy changed rules
         env:
           DEFENDER_DEPLOYMENT_URL: ${{ vars.DEFENDER_DEPLOYMENT_URL }}
+          DEFENDER_DEPLOYMENT_ENABLED: ${{ vars.DEFENDER_DEPLOYMENT_ENABLED }}
         shell: pwsh
         run: |
           $before = '${{ github.event.before }}'
