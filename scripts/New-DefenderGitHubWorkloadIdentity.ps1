@@ -15,7 +15,7 @@ param(
 
     [string[]]$DefenderDelegatedPermissionIds,
 
-    [string[]]$AdditionalFederatedCredentialSubjects,
+    [string[]]$AdditionalIdentitySubjects,
 
     [switch]$GrantAdminConsent
 )
@@ -290,8 +290,8 @@ Add-FederatedCredential `
     -Name "github-main" `
     -Subject "repo:${Repository}:ref:refs/heads/main"
 
-for ($subjectIndex = 0; $subjectIndex -lt $AdditionalFederatedCredentialSubjects.Count; $subjectIndex++) {
-    $subject = $AdditionalFederatedCredentialSubjects[$subjectIndex]
+for ($subjectIndex = 0; $subjectIndex -lt $AdditionalIdentitySubjects.Count; $subjectIndex++) {
+    $subject = $AdditionalIdentitySubjects[$subjectIndex]
     $subjectBytes = [System.Text.Encoding]::UTF8.GetBytes($subject)
     $subjectHash = [System.Security.Cryptography.SHA256]::Create().ComputeHash($subjectBytes)
     $shortHash = -join ($subjectHash[0..5] | ForEach-Object { '{0:x2}' -f $_ })
@@ -340,7 +340,7 @@ $summary = [ordered]@{
         "repo:${Repository}:pull_request",
         "repo:${Repository}:environment:production-defender",
         "repo:${Repository}:ref:refs/heads/main"
-    ) + @($AdditionalFederatedCredentialSubjects | Where-Object { $_ })
+    ) + @($AdditionalIdentitySubjects | Where-Object { $_ })
     adminConsentRequested = [bool]$GrantAdminConsent
 }
 

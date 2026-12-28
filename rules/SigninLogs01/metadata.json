@@ -12,9 +12,7 @@
       "technique": "T1082"
     }
   ],
-  "entities": [
-    "Host"
-  ],
+  "entities": ["Host"],
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",

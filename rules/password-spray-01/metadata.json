@@ -12,10 +12,7 @@
       "technique": "T1105"
     }
   ],
-  "entities": [
-    "Account",
-    "IP"
-  ],
+  "entities": ["Account", "IP"],
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",
