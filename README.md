@@ -172,8 +172,8 @@ Open **Settings → Secrets and variables → Actions → Variables** and add:
 | `AZURE_CLIENT_ID`               | Microsoft Entra application/client ID         |
 | `AZURE_TENANT_ID`               | Microsoft Entra tenant ID                     |
 | `DEFENDER_ADVANCED_HUNTING_URL` | Approved Advanced Hunting endpoint            |
-| `DEFENDER_RULE_INVENTORY_URL`   | Approved deployed-rule inventory endpoint     |
-| `DEFENDER_DEPLOYMENT_URL`       | Approved custom-detection deployment endpoint |
+| `DEFENDER_RULE_INVENTORY_URL`   | `https://graph.microsoft.com/v1.0/security/rules/detectionRules` |
+| `DEFENDER_DEPLOYMENT_URL`       | `https://graph.microsoft.com/v1.0/security/rules/detectionRules` |
 | `DEFENDER_DEPLOYMENT_ENABLED` | Set to `true` only after the deployment endpoint contract is confirmed |
 | `DEFENDER_APP_ID`               | GitHub App ID                                 |
 | `AI_REVIEW_URL`                 | Optional approved AI review endpoint          |
