@@ -48,18 +48,16 @@ if ($pending.Count -eq 0) {
     exit 0
 }
 
-$sections = foreach ($item in $pending) {
-@"
-### `$($item.ruleId)`
-
-- KQL: ``$($item.kqlPath)``
-- Metadata: ``$($item.metadataPath)``
-
-```json
-$($item.metadata | ConvertTo-Json -Depth 10)
-```
-"@
+$sectionLines = [System.Collections.Generic.List[string]]::new()
+foreach ($item in $pending) {
+    $metadataJson = $item.metadata | ConvertTo-Json -Depth 10
+    $codeFence = [char]96 * 3
+    $section = "### " + $item.ruleId + "`n`n- KQL: " + $item.kqlPath +
+        "`n- Metadata: " + $item.metadataPath + "`n`n" +
+        $codeFence + "json`n" + $metadataJson + "`n" + $codeFence
+    $sectionLines.Add($section)
 }
+$sections = [string]::Join("`n`n---`n`n", $sectionLines)
 
 $body = @"
 <!-- defender-metadata-approval -->
