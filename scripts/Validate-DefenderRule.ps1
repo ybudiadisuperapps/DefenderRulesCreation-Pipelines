@@ -88,8 +88,15 @@ foreach ($directory in $ruleDirectories) {
         Write-Output "::error::KQL query contains a prohibited mutating or external operator"
         $failed = $true
     }
-    if ($kql -notmatch '^[A-Za-z][A-Za-z0-9_]*') {
-        Write-Output "::error::KQL query must start with a table name"
+
+    $kqlWithoutComments = $kql
+    $kqlWithoutComments = [regex]::Replace($kqlWithoutComments, '(?ms)/\*.*?\*/', '')
+    $kqlWithoutComments = [regex]::Replace($kqlWithoutComments, '(?m)^//.*$', '')
+    $kqlWithoutComments = $kqlWithoutComments.Trim()
+
+    $firstToken = (($kqlWithoutComments -split '\s+', 2)[0]).TrimEnd(';')
+    if ($firstToken -notmatch '(?i)^let$|^union$|^[A-Za-z][A-Za-z0-9_]*$') {
+        Write-Output "::error::KQL query must start with a let declaration or table name"
         $failed = $true
     }
 }
