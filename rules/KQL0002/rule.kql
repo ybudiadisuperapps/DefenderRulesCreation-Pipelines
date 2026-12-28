@@ -1,5 +1,4 @@
-// Updated KQL002: Signin logs
-// Populate both lists with the proxy endpoints observed in DeviceNetworkEvents.
-SigninLogs 
+// Updated KQL002 again: Audit logs
+AuditLogs 
 | where TimeGenerated >= 24h
-| take 2
+| take 1
