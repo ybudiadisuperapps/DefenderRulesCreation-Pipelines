@@ -51,7 +51,7 @@ if ($pending.Count -eq 0) {
 $sectionLines = [System.Collections.Generic.List[string]]::new()
 foreach ($item in $pending) {
     $metadataJson = $item.metadata | ConvertTo-Json -Depth 10
-    $codeFence = [char]96 * 3
+    $codeFence = '```'
     $section = "### " + $item.ruleId + "`n`n- KQL: " + $item.kqlPath +
         "`n- Metadata: " + $item.metadataPath + "`n`n" +
         $codeFence + "json`n" + $metadataJson + "`n" + $codeFence
