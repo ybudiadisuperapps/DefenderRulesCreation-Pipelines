@@ -89,13 +89,18 @@ foreach ($directory in $ruleDirectories) {
         $failed = $true
     }
 
-    $kqlWithoutComments = $kql
-    $kqlWithoutComments = [regex]::Replace($kqlWithoutComments, '(?ms)/\*.*?\*/', '')
-    $kqlWithoutComments = [regex]::Replace($kqlWithoutComments, '(?m)^//.*$', '')
-    $kqlWithoutComments = $kqlWithoutComments.Trim()
+    $kqlLines = $kql -split "`r?`n"
+    $meaningfulLines = @(
+        foreach ($line in $kqlLines) {
+            $trimmedLine = $line.Trim()
+            if ($trimmedLine -and -not $trimmedLine.StartsWith('//')) {
+                $trimmedLine
+            }
+        }
+    )
+    $firstMeaningfulLine = $meaningfulLines | Select-Object -First 1
 
-    $firstToken = (($kqlWithoutComments -split '\s+', 2)[0]).TrimEnd(';')
-    if ($firstToken -notmatch '(?i)^let$|^union$|^[A-Za-z][A-Za-z0-9_]*$') {
+    if ($firstMeaningfulLine -notmatch '(?i)^let\s+[A-Za-z_][A-Za-z0-9_]*\s*=|^union\b|^[A-Za-z][A-Za-z0-9_]*') {
         Write-Output "::error::KQL query must start with a let declaration or table name"
         $failed = $true
     }
