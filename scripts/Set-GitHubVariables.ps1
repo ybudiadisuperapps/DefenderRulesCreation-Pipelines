@@ -8,13 +8,11 @@ param(
 
     [string]$DefenderAdvancedHuntingUrl = "https://api.security.microsoft.com/api/advancedhunting/run",
 
-    [Parameter(Mandatory)]
     [ValidatePattern('^https://[A-Za-z0-9.-]+')]
-    [string]$DefenderRuleInventoryUrl,
+    [string]$DefenderRuleInventoryUrl = "https://graph.microsoft.com/v1.0/security/rules/detectionRules",
 
-    [Parameter(Mandatory)]
     [ValidatePattern('^https://[A-Za-z0-9.-]+')]
-    [string]$DefenderDeploymentUrl,
+    [string]$DefenderDeploymentUrl = "https://graph.microsoft.com/v1.0/security/rules/detectionRules",
 
     [Parameter(Mandatory)]
     [ValidatePattern('^[0-9]+$')]

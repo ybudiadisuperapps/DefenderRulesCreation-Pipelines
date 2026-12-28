@@ -41,6 +41,9 @@ foreach ($directory in $candidateRules) {
         try {
             $headers = @{ Authorization = "Bearer $token"; Accept = 'application/json' }
             $inventory = @(Invoke-RestMethod -Method Get -Uri $inventoryEndpoint -Headers $headers -TimeoutSec 60)
+            if ($inventory.Count -eq 1 -and $inventory[0].value) {
+                $inventory = @($inventory[0].value)
+            }
         } catch {
             throw "Unable to retrieve deployed rule inventory: $($_.Exception.Message)"
         }
@@ -49,6 +52,9 @@ foreach ($directory in $candidateRules) {
     $overlapMatches = foreach ($deployed in $inventory) {
         $deployedKql = [string]($deployed.query -as [string])
         if (-not $deployedKql) { $deployedKql = [string]($deployed.Query -as [string]) }
+        if (-not $deployedKql -and $deployed.queryCondition) {
+            $deployedKql = [string]$deployed.queryCondition.queryText
+        }
         $deployedNormalized = (($deployedKql.ToLowerInvariant() -replace '[^a-z0-9_]',' ') -split '\s+' | Where-Object { $_ }) -join ' '
         if (-not $deployedNormalized) { continue }
 

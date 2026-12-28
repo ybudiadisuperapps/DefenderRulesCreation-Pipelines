@@ -27,17 +27,33 @@ if ($metadata.metadataApproved -ne $true) {
 }
 $query = (Get-Content $kqlPath -Raw).Trim()
 
+$alertSeverity = ([string]$metadata.severity).ToLowerInvariant()
+if ($alertSeverity -eq 'informational') { $alertSeverity = 'informational' }
+
 $payload = [ordered]@{
+    '@odata.type' = '#microsoft.graph.security.detectionRule'
     id = $metadata.id
     displayName = $metadata.displayName
     description = $metadata.description
-    severity = $metadata.severity
-    enabled = [bool]$metadata.enabled
-    query = $query
-    queryTimeRange = $metadata.queryTimeRange
-    schedule = $metadata.schedule
-    mitre = $metadata.mitre
-    entities = $metadata.entities
+    status = if ([bool]$metadata.enabled) { 'enabled' } else { 'disabled' }
+    queryCondition = [ordered]@{
+        '@odata.type' = '#microsoft.graph.security.queryCondition'
+        queryText = $query
+    }
+    schedule = [ordered]@{
+        '@odata.type' = '#microsoft.graph.security.ruleSchedule'
+        frequency = $metadata.schedule
+    }
+    detectionAction = [ordered]@{
+        '@odata.type' = '#microsoft.graph.security.detectionAction'
+        alertTemplate = [ordered]@{
+            '@odata.type' = '#microsoft.graph.security.alertTemplate'
+            title = $metadata.displayName
+            description = $metadata.description
+            severity = $alertSeverity
+            recommendedActions = 'Investigate the impacted entity and validate whether the activity is malicious.'
+        }
+    }
 }
 
 if ($WhatIf) {
@@ -69,12 +85,16 @@ try {
 $jsonBody = $payload | ConvertTo-Json -Depth 10 -Compress
 
 if ($null -ne $previous) {
+    $updatePayload = $payload
+    $updatePayload.Remove('id')
+    $updatePayload.Remove('@odata.type')
+    $updateJsonBody = $updatePayload | ConvertTo-Json -Depth 10 -Compress
     try {
         $response = Invoke-RestMethod `
             -Method Patch `
             -Uri "$deployEndpoint/$RuleId" `
             -Headers $headers `
-            -Body $jsonBody `
+            -Body $updateJsonBody `
             -TimeoutSec 300
     } catch {
         $statusCode = $_.Exception.Response.StatusCode

@@ -256,7 +256,7 @@ function Add-DefenderRequiredResourceAccess {
     if ($restExitCode -ne 0) {
         throw "Unable to update Defender required resource access."
     }
-    Write-Output "Defender required resource access updated."
+    Write-Output "Required resource access updated."
 }
 
 if ($Repository -notmatch '^[^/\s]+/[^/\s]+$') {
@@ -308,10 +308,13 @@ Add-DefenderRequiredResourceAccess `
     -ApplicationPermissionIds $DefenderApplicationPermissionIds `
     -DelegatedPermissionIds $DefenderDelegatedPermissionIds
 
+Add-DefenderRequiredResourceAccess `
+    -ApplicationObjectId $applicationObjectId `
+    -ResourceAppId "00000003-0000-0000-c000-000000000000" `
+    -ApplicationPermissionIds @("e0fd9c8d-a12e-4cc9-9827-20c8c3cd6fb8") `
+    -DelegatedPermissionIds @()
+
 if ($GrantAdminConsent) {
-    if (-not $DefenderResourceAppId) {
-        throw "-GrantAdminConsent requires -DefenderResourceAppId and permission IDs."
-    }
     if (-not $PSCmdlet.ShouldProcess($applicationId, "Grant tenant-wide admin consent")) {
         Write-Output "DRY-RUN: Grant tenant-wide admin consent for application '$applicationId'."
     } else {
@@ -337,7 +340,7 @@ $summary = [ordered]@{
         "repo:${Repository}:pull_request",
         "repo:${Repository}:environment:production-defender",
         "repo:${Repository}:ref:refs/heads/main"
-    ) + @($AdditionalFederatedCredentialSubjects)
+    ) + @($AdditionalFederatedCredentialSubjects | Where-Object { $_ })
     adminConsentRequested = [bool]$GrantAdminConsent
 }
 
