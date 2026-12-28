@@ -47,9 +47,13 @@ if ($WhatIf) {
 
 $token = $env:DEFENDER_ACCESS_TOKEN
 $deployEndpoint = $env:DEFENDER_DEPLOYMENT_URL
+$deploymentEnabled = $env:DEFENDER_DEPLOYMENT_ENABLED -in @('true','1','yes')
 
 if (-not $token -or -not $deployEndpoint) {
     throw "DEFENDER_ACCESS_TOKEN and DEFENDER_DEPLOYMENT_URL are required"
+}
+if (-not $deploymentEnabled) {
+    throw "Live Defender deployment is disabled. Confirm the endpoint contract and set DEFENDER_DEPLOYMENT_ENABLED=true."
 }
 
 $headers = @{ Authorization = "Bearer $token"; Accept = 'application/json'; 'Content-Type' = 'application/json' }
@@ -65,20 +69,32 @@ try {
 $jsonBody = $payload | ConvertTo-Json -Depth 10 -Compress
 
 if ($null -ne $previous) {
-    $response = Invoke-RestMethod `
-        -Method Patch `
-        -Uri "$deployEndpoint/$RuleId" `
-        -Headers $headers `
-        -Body $jsonBody `
-        -TimeoutSec 300
+    try {
+        $response = Invoke-RestMethod `
+            -Method Patch `
+            -Uri "$deployEndpoint/$RuleId" `
+            -Headers $headers `
+            -Body $jsonBody `
+            -TimeoutSec 300
+    } catch {
+        $statusCode = $_.Exception.Response.StatusCode
+        $details = $_.ErrorDetails.Message
+        throw "Defender rule update failed for '$RuleId' using PATCH '$deployEndpoint/$RuleId'. Status: $statusCode. Response: $details"
+    }
     Write-Output "Updated $RuleId"
 } else {
-    $response = Invoke-RestMethod `
-        -Method Post `
-        -Uri $deployEndpoint `
-        -Headers $headers `
-        -Body $jsonBody `
-        -TimeoutSec 300
+    try {
+        $response = Invoke-RestMethod `
+            -Method Post `
+            -Uri $deployEndpoint `
+            -Headers $headers `
+            -Body $jsonBody `
+            -TimeoutSec 300
+    } catch {
+        $statusCode = $_.Exception.Response.StatusCode
+        $details = $_.ErrorDetails.Message
+        throw "Defender rule creation failed for '$RuleId' using POST '$deployEndpoint'. Status: $statusCode. Response: $details"
+    }
     Write-Output "Created $RuleId"
 }
 $response | ConvertTo-Json -Depth 10 -Compress
