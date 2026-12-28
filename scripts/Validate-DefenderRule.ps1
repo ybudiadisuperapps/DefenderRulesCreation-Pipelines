@@ -11,6 +11,13 @@ if ($ruleDirectories.Count -eq 0) {
     Write-Error "No rule directories found under $RuleRoot"
 }
 
+$rootKqlFiles = @(Get-ChildItem -Path $RuleRoot -Filter '*.kql' -File)
+foreach ($file in $rootKqlFiles) {
+    $ruleId = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
+    Write-Output "::error::Misplaced KQL file '$($file.FullName)'. Move it to rules/$ruleId/$($file.Name)"
+    $failed = $true
+}
+
 foreach ($directory in $ruleDirectories) {
     $metadataPath = Join-Path $directory.FullName 'metadata.json'
     $preferredKqlPath = Join-Path $directory.FullName 'rule.kql'
