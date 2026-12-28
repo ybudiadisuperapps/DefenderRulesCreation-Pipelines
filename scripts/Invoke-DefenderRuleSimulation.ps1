@@ -14,6 +14,7 @@ $findings = [ordered]@{
     iterationsRequested = $Iterations
     iterationsRun = 0
     liveData = $true
+    serviceUnavailable = $false
     startedAt = (Get-Date).ToUniversalTime().ToString('o')
     rules = @()
 }
@@ -44,27 +45,45 @@ foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
     if ($kqlFiles.Count -ne 1) { throw "Rule '$($directory.Name)' must contain exactly one .kql file" }
     $baseQuery = (Get-Content $kqlFiles[0].FullName -Raw).Trim()
     $iterationResults = @()
-    $hours = 1
-    if ($metadata.schedule -match '^PT([0-9]+)H$') { $hours = [int]$Matches[1] }
-    if ($metadata.schedule -match '^PT([0-9]+)M$') { $hours = [math]::Max(1, [math]::Ceiling([int]$Matches[1] / 60)) }
 
     for ($i = 1; $i -le $iterationsToRun; $i++) {
         $headers = @{ Authorization = "Bearer $token"; Accept = 'application/json'; 'Content-Type' = 'application/json' }
-        $end = (Get-Date).ToUniversalTime().AddHours(-($i - 1) * $hours)
-        $start = $end.AddHours(-$hours)
-        $windowQuery = "$baseQuery`n| where Timestamp between (datetime('$($start.ToString('o'))') .. datetime('$($end.ToString('o'))'))"
-        $body = @{ Query = $windowQuery } | ConvertTo-Json -Compress
-        try {
-            $response = Invoke-RestMethod -Method Post -Uri $advancedHuntingUrl -Headers $headers -Body $body -TimeoutSec 300
-        } catch {
-            throw "Live simulation iteration $i failed for $($directory.Name): $($($_.Exception).Message)"
+        $body = @{ Query = $baseQuery } | ConvertTo-Json -Compress
+        $response = $null
+        $unavailable = $false
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+                $response = Invoke-RestMethod -Method Post -Uri $advancedHuntingUrl -Headers $headers -Body $body -TimeoutSec 300
+                break
+            } catch {
+                $statusCode = if ($_.Exception.Response) { [string]$_.Exception.Response.StatusCode } else { "" }
+                $details = if ($_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+                if ($attempt -lt 3 -and $statusCode -match '500|502|503|504|InternalServerError|BadGateway|ServiceUnavailable|GatewayTimeout') {
+                    Start-Sleep -Seconds ([Math]::Pow(2, $attempt))
+                    continue
+                }
+                if ($statusCode -match '500|502|503|504|InternalServerError|BadGateway|ServiceUnavailable|GatewayTimeout') {
+                    $findings.serviceUnavailable = $true
+                    $unavailable = $true
+                    break
+                }
+                throw "Live simulation iteration $i failed for $($directory.Name). Status: $statusCode. Response: $details"
+            }
         }
 
-        $rowCount = if ($response.Results) { @($response.Results).Count } elseif ($response.PSObject.Properties.Name -contains 'Results') { 0 } else { 0 }
-        $iterationResults += [pscustomobject]@{
-            iteration = $i
-            matchCount = $rowCount
-            status = 'completed'
+        if ($unavailable) {
+            $iterationResults += [pscustomobject]@{
+                iteration = $i
+                matchCount = $null
+                status = 'serviceUnavailable'
+            }
+        } else {
+            $rowCount = if ($response.Results) { @($response.Results).Count } elseif ($response.PSObject.Properties.Name -contains 'Results') { 0 } else { 0 }
+            $iterationResults += [pscustomobject]@{
+                iteration = $i
+                matchCount = $rowCount
+                status = 'completed'
+            }
         }
     }
 

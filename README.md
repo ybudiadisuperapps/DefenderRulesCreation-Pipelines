@@ -284,6 +284,15 @@ Before enabling pull-request simulation:
 
 1. Configure `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`.
 2. Confirm the identity can acquire a Defender API token.
+   For a local app-only check, use the temporary client secret securely:
+
+   ```powershell
+   pwsh ./scripts/Test-DefenderAdvancedHunting.ps1
+   ```
+
+   The script prompts for the secret, verifies
+   `AdvancedHunting.Read.All` in the token, and runs `print test=1`.
+   Do not place the secret in source control or GitHub variables.
 3. Test Advanced Hunting with a tightly bounded historical query.
 4. Confirm that live simulation performs only read operations.
 5. Confirm that the workflow does not export raw query rows to GitHub artifacts.
