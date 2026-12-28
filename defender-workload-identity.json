@@ -1,14 +1,15 @@
 {
   "tenantId": "78c0a238-0d2e-4721-a2c2-e46ef9b2568d",
   "subscriptionId": "1a8ef304-177e-49fd-82a1-8963f07ec742",
-  "applicationId": "8b151271-29d9-4fdd-9cc7-7a0b95f5e0de",
-  "applicationObjectId": "0fb145cc-42c5-405b-8b31-bea2560b3092",
-  "servicePrincipalObjectId": "9a66dfb0-2ac1-4639-8eb0-534f66af3f49",
+  "applicationId": "8ae42ce9-cbac-4b5a-acd1-c979f5d441ae",
+  "applicationObjectId": "07dac5f4-82cf-4427-a769-7cabc567589e",
+  "servicePrincipalObjectId": "28decf79-f50c-47de-b722-efe451a23fd2",
   "repository": "ybudiadisuperapps/DefenderRulesCreation-Pipelines",
   "federatedSubjects": [
     "repo:ybudiadisuperapps/DefenderRulesCreation-Pipelines:pull_request",
     "repo:ybudiadisuperapps/DefenderRulesCreation-Pipelines:environment:production-defender",
-    "repo:ybudiadisuperapps/DefenderRulesCreation-Pipelines:ref:refs/heads/main"
+    "repo:ybudiadisuperapps/DefenderRulesCreation-Pipelines:ref:refs/heads/main",
+    "repo:ybudiadisuperapps@250890019/DefenderRulesCreation-Pipelines@1514262212:environment:production-defender"
   ],
-  "adminConsentRequested": true
+  "adminConsentRequested": false
 }
