@@ -21,6 +21,7 @@ try {
         './scripts/New-DefenderGitHubWorkloadIdentity.ps1',
         './scripts/Set-GitHubVariables.ps1',
         './scripts/New-DefenderRuleMetadata.ps1',
+        './scripts/Request-DefenderMetadataApproval.ps1',
         './scripts/Test-DefenderAdvancedHunting.ps1'
     )) {
         $tokens = $null

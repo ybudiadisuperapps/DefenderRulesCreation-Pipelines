@@ -55,6 +55,14 @@ jobs:
           }
           git commit -m "Generate missing Defender rule metadata drafts"
           git push https://x-access-token:${env:GH_TOKEN}@github.com/${{ github.event.pull_request.head.repo.full_name }}.git HEAD:${{ github.event.pull_request.head.ref }}
+      - name: Prompt for metadata approval
+        env:
+          GH_TOKEN: ${{ steps.metadata-app-token.outputs.token || github.token }}
+        shell: pwsh
+        run: |
+          ./scripts/Request-DefenderMetadataApproval.ps1 `
+            -Repository '${{ github.repository }}' `
+            -PullRequestNumber '${{ github.event.pull_request.number }}'
       - name: Validate metadata and KQL
         shell: pwsh
         run: ./scripts/Validate-DefenderRule.ps1

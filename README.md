@@ -16,6 +16,8 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 2. Open a pull request. The workflow generates `rules/<rule-id>/metadata.json` from the KQL.
 3. Review every generated field against `schemas/rule.metadata.schema.json`.
 4. Set `metadataApproved` to `true` to accept the generated metadata.
+   The `Validate Defender Rule` job posts or updates a PR comment listing every
+   pending metadata draft and the exact field to change.
 5. The workflow validates metadata and KQL, compares deployed rules, and runs five live-data simulation iterations when enabled.
 6. Obtain the independent approval required by the repository ruleset.
 7. Merge to `main` to promote the rule to the protected `production-defender` environment.
