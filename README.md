@@ -46,7 +46,6 @@ Configure repository or environment variables:
 
 Configure repository or environment secrets:
 
-- `AZURE_SUBSCRIPTION_ID`
 - `DEFENDER_APP_ID` (GitHub App ID)
 - `DEFENDER_APP_PRIVATE_KEY` (GitHub App private key)
 
@@ -80,6 +79,20 @@ pwsh ./scripts/New-DefenderGitHubWorkloadIdentity.ps1 `
   -Repository "<owner>/<repository>" `
   -TenantId "<tenant-id>" `
   -DisplayName "Defender GitHub Actions"
+```
+
+If GitHub displays an organization/repository ID-qualified OIDC subject, add
+the exact subject claims reported by `azure/login`:
+
+```powershell
+pwsh ./scripts/New-DefenderGitHubWorkloadIdentity.ps1 `
+  -Repository "<owner>/<repository>" `
+  -TenantId "<tenant-id>" `
+  -AdditionalFederatedCredentialSubjects @(
+    "repo:<owner>@<owner-id>/<repository>@<repository-id>:pull_request",
+    "repo:<owner>@<owner-id>/<repository>@<repository-id>:ref:refs/heads/main",
+    "repo:<owner>@<owner-id>/<repository>@<repository-id>:environment:production-defender"
+  )
 ```
 
 The script creates or reuses the application registration, creates the service principal,
@@ -171,7 +184,6 @@ Open **Settings → Secrets and variables → Actions → Secrets** and add:
 
 | Name                       | Purpose                                                           |
 | -------------------------- | ----------------------------------------------------------------- |
-| `AZURE_SUBSCRIPTION_ID`    | Azure subscription ID, only if required by the Azure login action |
 | `DEFENDER_APP_PRIVATE_KEY` | Private key generated for the Defender Rule GitHub App            |
 | `AI_REVIEW_TOKEN`          | Optional token for the approved AI review endpoint                |
 
@@ -268,7 +280,7 @@ Do not continue until the local validation and Bicep compilation succeed.
 
 Before enabling pull-request simulation:
 
-1. Configure `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID`.
+1. Configure `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`.
 2. Confirm the identity can acquire a Defender API token.
 3. Test Advanced Hunting with a tightly bounded historical query.
 4. Confirm that live simulation performs only read operations.

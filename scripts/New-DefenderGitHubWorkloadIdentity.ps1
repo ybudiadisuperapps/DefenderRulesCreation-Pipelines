@@ -15,6 +15,8 @@ param(
 
     [string[]]$DefenderDelegatedPermissionIds,
 
+    [string[]]$AdditionalFederatedCredentialSubjects,
+
     [switch]$GrantAdminConsent
 )
 
@@ -153,7 +155,7 @@ function Add-FederatedCredential {
 
     $existing = az ad app federated-credential list --id $ApplicationObjectId |
         ConvertFrom-Json |
-        Where-Object { $_.name -eq $Name }
+        Where-Object { $_.subject -eq $Subject }
 
     if ($existing) {
         Write-Output "Federated credential '$Name' already exists."
@@ -288,6 +290,18 @@ Add-FederatedCredential `
     -Name "github-main" `
     -Subject "repo:${Repository}:ref:refs/heads/main"
 
+for ($subjectIndex = 0; $subjectIndex -lt $AdditionalFederatedCredentialSubjects.Count; $subjectIndex++) {
+    $subject = $AdditionalFederatedCredentialSubjects[$subjectIndex]
+    $subjectBytes = [System.Text.Encoding]::UTF8.GetBytes($subject)
+    $subjectHash = [System.Security.Cryptography.SHA256]::Create().ComputeHash($subjectBytes)
+    $shortHash = -join ($subjectHash[0..5] | ForEach-Object { '{0:x2}' -f $_ })
+
+    Add-FederatedCredential `
+        -ApplicationObjectId $applicationObjectId `
+        -Name "github-custom-$shortHash" `
+        -Subject $subject
+}
+
 Add-DefenderRequiredResourceAccess `
     -ApplicationObjectId $applicationObjectId `
     -ResourceAppId $DefenderResourceAppId `
@@ -323,7 +337,7 @@ $summary = [ordered]@{
         "repo:${Repository}:pull_request",
         "repo:${Repository}:environment:production-defender",
         "repo:${Repository}:ref:refs/heads/main"
-    )
+    ) + @($AdditionalFederatedCredentialSubjects)
     adminConsentRequested = [bool]$GrantAdminConsent
 }
 
