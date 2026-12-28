@@ -1,0 +1,22 @@
+{
+  "id": "SigninLogs01",
+  "displayName": "SigninLogs01",
+  "description": "Detects activity identified by the DeviceInfo query. Generated draft; human review is required.",
+  "severity": "Medium",
+  "enabled": true,
+  "queryTimeRange": "PT1H",
+  "schedule": "PT1H",
+  "mitre": [
+    {
+      "tactic": "Discovery",
+      "technique": "T1082"
+    }
+  ],
+  "entities": [
+    "Host"
+  ],
+  "owner": "security-detection-team",
+  "criticality": "Medium",
+  "reviewCadence": "P90D",
+  "metadataApproved": false
+}
