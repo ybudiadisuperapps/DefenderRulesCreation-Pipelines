@@ -13,8 +13,21 @@ if ($ruleDirectories.Count -eq 0) {
 
 foreach ($directory in $ruleDirectories) {
     $metadataPath = Join-Path $directory.FullName 'metadata.json'
-    $kqlPath = Join-Path $directory.FullName 'rule.kql'
+    $preferredKqlPath = Join-Path $directory.FullName 'rule.kql'
+    $kqlFiles = @(
+        if (Test-Path $preferredKqlPath) {
+            Get-Item $preferredKqlPath
+        } else {
+            Get-ChildItem -Path $directory.FullName -Filter '*.kql' -File
+        }
+    )
+    $kqlPath = if ($kqlFiles.Count -eq 1) { $kqlFiles[0].FullName } else { $null }
 
+    if (-not $kqlPath) {
+        Write-Output "::error::$directory must contain exactly one .kql file"
+        $failed = $true
+        continue
+    }
     if (-not (Test-Path $metadataPath)) {
         & "$PSScriptRoot/New-DefenderRuleMetadata.ps1" -RuleRoot $RuleRoot -Write
         if (-not (Test-Path $metadataPath)) {
@@ -22,12 +35,7 @@ foreach ($directory in $ruleDirectories) {
             $failed = $true
             continue
         }
-        Write-Output "::warning::$directory/metadata.json was generated from rule.kql and requires human approval"
-    }
-    if (-not (Test-Path $kqlPath)) {
-        Write-Output "::error::$directory/rule.kql is missing"
-        $failed = $true
-        continue
+        Write-Output "::warning::$directory/metadata.json was generated from the KQL file and requires human approval"
     }
 
     try {
