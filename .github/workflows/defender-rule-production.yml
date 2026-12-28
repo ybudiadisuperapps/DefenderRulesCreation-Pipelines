@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Build and validate Bicep payload
         shell: pwsh
         run: |
@@ -40,9 +40,18 @@ jobs:
       - name: Dry-run changed rules
         shell: pwsh
         run: |
-          $changed = git diff --name-only HEAD^ HEAD -- rules
+          $before = '${{ github.event.before }}'
+          $current = '${{ github.sha }}'
+          if ($before -and $before -notmatch '^0+$') {
+            $changed = @(git diff --name-only $before $current -- rules)
+          } else {
+            $changed = @(git diff --name-only HEAD^ HEAD -- rules)
+          }
           $ruleIds = @($changed | Where-Object { $_ } | ForEach-Object { ($_ -split '/')[1] } | Sort-Object -Unique)
-          if ($ruleIds.Count -eq 0) { throw "No changed rule id could be identified" }
+          if ($ruleIds.Count -eq 0) {
+            Write-Output "No rule files changed; deployment dry-run skipped."
+            exit 0
+          }
           foreach ($ruleId in $ruleIds) {
             ./scripts/Deploy-DefenderRule.ps1 -RuleId $ruleId -WhatIf
           }
@@ -51,8 +60,18 @@ jobs:
           DEFENDER_DEPLOYMENT_URL: ${{ vars.DEFENDER_DEPLOYMENT_URL }}
         shell: pwsh
         run: |
-          $changed = git diff --name-only HEAD^ HEAD -- rules
+          $before = '${{ github.event.before }}'
+          $current = '${{ github.sha }}'
+          if ($before -and $before -notmatch '^0+$') {
+            $changed = @(git diff --name-only $before $current -- rules)
+          } else {
+            $changed = @(git diff --name-only HEAD^ HEAD -- rules)
+          }
           $ruleIds = @($changed | Where-Object { $_ } | ForEach-Object { ($_ -split '/')[1] } | Sort-Object -Unique)
+          if ($ruleIds.Count -eq 0) {
+            Write-Output "No rule files changed; deployment skipped."
+            exit 0
+          }
           foreach ($ruleId in $ruleIds) {
             ./scripts/Deploy-DefenderRule.ps1 -RuleId $ruleId
           }
