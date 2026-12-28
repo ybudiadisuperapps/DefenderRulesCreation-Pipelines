@@ -45,16 +45,10 @@ foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
     if ($kqlFiles.Count -ne 1) { throw "Rule '$($directory.Name)' must contain exactly one .kql file" }
     $baseQuery = (Get-Content $kqlFiles[0].FullName -Raw).Trim()
     $iterationResults = @()
-    $hours = 1
-    if ($metadata.schedule -match '^PT([0-9]+)H$') { $hours = [int]$Matches[1] }
-    if ($metadata.schedule -match '^PT([0-9]+)M$') { $hours = [math]::Max(1, [math]::Ceiling([int]$Matches[1] / 60)) }
 
     for ($i = 1; $i -le $iterationsToRun; $i++) {
         $headers = @{ Authorization = "Bearer $token"; Accept = 'application/json'; 'Content-Type' = 'application/json' }
-        $end = (Get-Date).ToUniversalTime().AddHours(-($i - 1) * $hours)
-        $start = $end.AddHours(-$hours)
-        $windowQuery = "$baseQuery`n| where Timestamp between (datetime('$($start.ToString('o'))') .. datetime('$($end.ToString('o'))'))"
-        $body = @{ Query = $windowQuery } | ConvertTo-Json -Compress
+        $body = @{ Query = $baseQuery } | ConvertTo-Json -Compress
         $response = $null
         $unavailable = $false
         for ($attempt = 1; $attempt -le 3; $attempt++) {
