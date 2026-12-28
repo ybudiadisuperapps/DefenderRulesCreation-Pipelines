@@ -52,9 +52,15 @@ $sectionLines = [System.Collections.Generic.List[string]]::new()
 foreach ($item in $pending) {
     $metadataJson = $item.metadata | ConvertTo-Json -Depth 10
     $codeFence = '```'
-    $section = "### " + $item.ruleId + "`n`n- KQL: " + $item.kqlPath +
-        "`n- Metadata: " + $item.metadataPath + "`n`n" +
-        $codeFence + "json`n" + $metadataJson + "`n" + $codeFence
+    $workflowUrl = "https://github.com/$Repository/actions/workflows/defender-metadata-approval.yml"
+    $approveText = "**[Approve]($workflowUrl)** - This changes ``metadataApproved`` to ``true`` for rule ``$($item.ruleId)``."
+    $workflowInstructions = "Open the workflow and enter pull request ``$PullRequestNumber`` and rule ``$($item.ruleId)``."
+    $section = "### $($item.ruleId)" +
+        "`n`n- KQL: $($item.kqlPath)" +
+        "`n- Metadata: $($item.metadataPath)" +
+        "`n`n$approveText" +
+        "`n`n$workflowInstructions" +
+        "`n`n$codeFence" + "json`n" + $metadataJson + "`n" + $codeFence
     $sectionLines.Add($section)
 }
 $sections = [string]::Join("`n`n---`n`n", $sectionLines)
