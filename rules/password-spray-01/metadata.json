@@ -1,0 +1,23 @@
+{
+  "id": "password-spray-01",
+  "displayName": "Password Spray 01",
+  "description": "Detects activity identified by the let query. Generated draft; human review is required.",
+  "severity": "Medium",
+  "enabled": true,
+  "queryTimeRange": "PT1H",
+  "schedule": "PT1H",
+  "mitre": [
+    {
+      "tactic": "Command and Control",
+      "technique": "T1105"
+    }
+  ],
+  "entities": [
+    "Account",
+    "IP"
+  ],
+  "owner": "security-detection-team",
+  "criticality": "Medium",
+  "reviewCadence": "P90D",
+  "metadataApproved": false
+}
