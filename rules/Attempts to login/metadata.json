@@ -1,0 +1,15 @@
+{
+  "id": "Attempts to login",
+  "displayName": "Attempts to login",
+  "description": "Detects activity identified by the DeviceInfo query. Generated draft; human review is required.",
+  "severity": "Medium",
+  "enabled": true,
+  "queryTimeRange": "PT1H",
+  "schedule": "PT1H",
+  "mitre": [],
+  "entities": {},
+  "owner": "security-detection-team",
+  "criticality": "Medium",
+  "reviewCadence": "P90D",
+  "metadataApproved": false
+}
