@@ -130,12 +130,12 @@ if ($null -ne $previous) {
     $updatePayload.Remove('@odata.type')
     $updateJsonBody = $updatePayload | ConvertTo-Json -Depth 10 -Compress
     try {
-        $response = Invoke-RestMethod `
+        Invoke-RestMethod `
             -Method Patch `
             -Uri "$deployEndpoint/$RuleId" `
             -Headers $headers `
             -Body $updateJsonBody `
-            -TimeoutSec 300
+            -TimeoutSec 300 | Out-Null
     } catch {
         $statusCode = $_.Exception.Response.StatusCode
         $details = $_.ErrorDetails.Message
@@ -144,12 +144,12 @@ if ($null -ne $previous) {
     Write-Output "Updated $RuleId"
 } else {
     try {
-        $response = Invoke-RestMethod `
+        Invoke-RestMethod `
             -Method Post `
             -Uri $deployEndpoint `
             -Headers $headers `
             -Body $jsonBody `
-            -TimeoutSec 300
+            -TimeoutSec 300 | Out-Null
     } catch {
         $statusCode = $_.Exception.Response.StatusCode
         $details = $_.ErrorDetails.Message
@@ -161,6 +161,21 @@ if ($null -ne $previous) {
 $deployed = Invoke-RestMethod -Method Get -Uri "$deployEndpoint/$RuleId" -Headers $headers -TimeoutSec 60
 $actualTemplate = $deployed.detectionAction.alertTemplate
 if ($null -eq $actualTemplate) { throw "Deployed rule '$RuleId' has no alert template." }
+
+if ($null -eq $previous) {
+    $expectedStatus = if ([bool]$metadata.enabled) { 'enabled' } else { 'disabled' }
+    if ($deployed.id -cne $metadata.id -or
+        $deployed.displayName -cne $metadata.displayName -or
+        $deployed.description -cne $metadata.description -or
+        $deployed.status -ne $expectedStatus -or
+        $deployed.queryCondition.queryText -cne $query -or
+        $deployed.schedule.frequency -ne $metadata.schedule -or
+        $actualTemplate.title -cne $metadata.displayName -or
+        $actualTemplate.description -cne $metadata.description -or
+        $actualTemplate.severity -ne $alertSeverity) {
+        throw "Created rule '$RuleId' does not match the approved metadata or query. Review the rule in Defender."
+    }
+}
 
 $expectedTechniques = @($metadata.mitre | ForEach-Object { "$($_.tactic)|$($_.technique)" } | Sort-Object -Unique)
 $actualTechniques = @(
@@ -194,11 +209,20 @@ foreach ($entityType in $entityTypes) {
         throw "Deployed rule '$RuleId' $entityType mapping count does not match the approved metadata."
     }
     foreach ($expected in $expectedMappings) {
-        $matches = @($actualMappings | Where-Object {
+        $matchingMappings = @($actualMappings | Where-Object {
             $actual = $_
-            @($expected.PSObject.Properties | Where-Object { $actual.($_.Name) -cne $_.Value }).Count -eq 0
+            $differentFields = @($expected.PSObject.Properties | Where-Object { $actual.($_.Name) -cne $_.Value })
+            $unexpectedFields = @(
+                if ($null -eq $previous) {
+                    $actual.PSObject.Properties | Where-Object {
+                        $_.Name -ne '@odata.type' -and $null -ne $_.Value -and
+                        $null -eq $expected.PSObject.Properties[$_.Name]
+                    }
+                }
+            )
+            $differentFields.Count -eq 0 -and $unexpectedFields.Count -eq 0
         })
-        if ($matches.Count -ne 1) {
+        if ($matchingMappings.Count -ne 1) {
             throw "Deployed rule '$RuleId' $entityType mappings do not match the approved metadata."
         }
     }
