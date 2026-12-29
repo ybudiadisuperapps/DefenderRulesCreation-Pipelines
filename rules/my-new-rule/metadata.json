@@ -1,0 +1,37 @@
+{
+  "id": "my-new-rule",
+  "displayName": "PowerShell Download or Execution Commands",
+  "description": "Finds PowerShell processes whose command lines contain Invoke-WebRequest, DownloadString, or IEX.",
+  "severity": "Medium",
+  "enabled": true,
+  "queryTimeRange": "PT1H",
+  "schedule": "PT1H",
+  "mitre": [
+    {
+      "technique": "T1059.001",
+      "tactic": "Execution"
+    }
+  ],
+  "entities": {
+    "accounts": [
+      {
+        "nameColumn": "AccountName"
+      }
+    ],
+    "hosts": [
+      {
+        "deviceIdColumn": "DeviceId",
+        "nameColumn": "DeviceName"
+      }
+    ],
+    "files": [
+      {
+        "nameColumn": "FileName"
+      }
+    ]
+  },
+  "owner": "security-detection-team",
+  "criticality": "Medium",
+  "reviewCadence": "P90D",
+  "metadataApproved": true
+}
