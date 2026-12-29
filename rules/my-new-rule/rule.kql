@@ -1,0 +1,5 @@
+DeviceProcessEvents
+| where Timestamp > ago(1h)
+| where FileName =~ "powershell.exe"
+| where ProcessCommandLine has_any ("Invoke-WebRequest", "DownloadString", "IEX")
+| project Timestamp, ReportId, DeviceId, DeviceName, AccountName, FileName, ProcessCommandLine
