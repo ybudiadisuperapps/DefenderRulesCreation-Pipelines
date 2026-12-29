@@ -1,26 +1,13 @@
 {
   "id": "KQL0002",
-  "displayName": "KQL0002",
-  "description": "Detects activity identified by the DeviceInfo query. Generated draft; human review is required.",
+  "displayName": "Audit Log Sample",
+  "description": "Returns at most one audit log record; this test query does not identify suspicious activity.",
   "severity": "High",
   "enabled": true,
   "queryTimeRange": "PT1H",
   "schedule": "PT1H",
-  "mitre": [
-    {
-      "tactic": "Execution",
-      "technique": "T1059.001"
-    },
-    {
-      "tactic": "Command and Control",
-      "technique": "T1105"
-    },
-    {
-      "tactic": "Execution",
-      "technique": "T1059"
-    }
-  ],
-  "entities": ["File", "Host", "IP", "Process", "URL"],
+  "mitre": [],
+  "entities": {},
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",

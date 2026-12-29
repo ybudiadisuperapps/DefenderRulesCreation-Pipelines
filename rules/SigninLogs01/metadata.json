@@ -1,18 +1,13 @@
 {
   "id": "SigninLogs01",
-  "displayName": "SigninLogs01",
-  "description": "Detects activity identified by the DeviceInfo query. Generated draft; human review is required.",
+  "displayName": "Sign-in Log Sample",
+  "description": "Returns at most one sign-in log record; this test query does not identify suspicious activity.",
   "severity": "Medium",
   "enabled": true,
   "queryTimeRange": "PT1H",
   "schedule": "PT1H",
-  "mitre": [
-    {
-      "tactic": "Discovery",
-      "technique": "T1082"
-    }
-  ],
-  "entities": ["Host"],
+  "mitre": [],
+  "entities": {},
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",

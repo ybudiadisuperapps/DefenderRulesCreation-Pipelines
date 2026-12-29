@@ -46,9 +46,19 @@ foreach ($directory in $ruleDirectories) {
     }
 
     try {
-        $metadata = Get-Content $metadataPath -Raw | ConvertFrom-Json
+        $metadataJson = Get-Content $metadataPath -Raw
+        $metadata = $metadataJson | ConvertFrom-Json
     } catch {
         Write-Output "::error::Invalid JSON in ${metadataPath}: $($_.Exception.Message)"
+        $failed = $true
+        continue
+    }
+
+    try {
+        $validSchema = Test-Json -Json $metadataJson -SchemaFile "$PSScriptRoot/../schemas/rule.metadata.schema.json" -ErrorAction Stop
+        if (-not $validSchema) { throw 'Metadata does not conform to the schema.' }
+    } catch {
+        Write-Output "::error::$metadataPath does not conform to the metadata schema: $($_.Exception.Message)"
         $failed = $true
         continue
     }
