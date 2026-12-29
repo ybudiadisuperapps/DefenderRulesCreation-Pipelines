@@ -67,6 +67,25 @@ pwsh ./scripts/Invoke-DefenderRuleSimulation.ps1 -Enabled -Iterations 5
 
 Live simulation requires `DEFENDER_ACCESS_TOKEN`.
 
+### MITRE and entity mappings
+
+`mitre` entries use a tactic name and ATT&CK technique or subtechnique ID.
+`entities` is an object containing Graph entity mapping collections, for example
+`"ips": [{"addressColumn": "IPAddress"}]`. Each column must be a scalar column
+returned by the final query, not merely mentioned earlier in the query.
+Review the actual Advanced Hunting result schema before approving metadata.
+Empty mappings are appropriate for sample queries with no supported entity or
+attack classification. Generated drafts intentionally leave both mappings empty.
+
+The deployment adapter submits these values under `detectionAction.alertTemplate`
+and reads the rule back to check the mappings. Before changing a rule with entity
+mappings, it runs the query against Advanced Hunting and verifies the returned
+schema has the mapped string columns. This requires a Defender-audience
+`DEFENDER_HUNTING_ACCESS_TOKEN` and `DEFENDER_ADVANCED_HUNTING_URL`, in addition
+to the Graph deployment token. Hunting errors block deployment. A successful
+dry-run only verifies payload construction, not acceptance by Defender.
+Changed metadata requires renewed human approval before deployment.
+
 ## Merge controls
 
 Apply `.github/rulesets/main.json` to the GitHub repository with an administrator account or configure equivalent branch protection. The ruleset requires pull-request reviews, status checks, branch freshness, and blocks merge by the author.

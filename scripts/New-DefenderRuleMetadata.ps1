@@ -50,30 +50,6 @@ foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
     $table = if ($kql -match '^\s*([A-Za-z][A-Za-z0-9_]*)') { $Matches[1] } else { 'DeviceInfo' }
     $lowerKql = $kql.ToLowerInvariant()
 
-    $mitre = @()
-    if ($lowerKql -match 'powershell|pwsh|cmd\.exe|wscript|cscript') {
-        $mitre += [pscustomobject]@{ tactic = 'Execution'; technique = 'T1059.001' }
-    }
-    if ($lowerKql -match 'download|string|invoke-webrequest|curl|wget|bitsadmin|certutil') {
-        $mitre += [pscustomobject]@{ tactic = 'Command and Control'; technique = 'T1105' }
-    }
-    if ($lowerKql -match 'process.*start|processcreation|deviceprocessevents') {
-        $mitre += [pscustomobject]@{ tactic = 'Execution'; technique = 'T1059' }
-    }
-    if ($mitre.Count -eq 0) {
-        $mitre = @([pscustomobject]@{ tactic = 'Discovery'; technique = 'T1082' })
-    }
-
-    $entities = @()
-    if ($lowerKql -match 'accountname|account|userprincipalname|initiatingaccount') { $entities += 'Account' }
-    if ($lowerKql -match 'devicename|hostname|deviceid') { $entities += 'Host' }
-    if ($lowerKql -match 'filename|process|sha1|sha256') { $entities += 'Process' }
-    if ($lowerKql -match 'ipaddress|localip|remoteip') { $entities += 'IP' }
-    if ($lowerKql -match 'url|domain|destination') { $entities += 'URL' }
-    if ($lowerKql -match 'filename|filepath|folderpath') { $entities += 'File' }
-    if ($entities.Count -eq 0) { $entities = @('Host') }
-    $entities = @($entities | Sort-Object -Unique)
-
     $severity = if ($lowerKql -match 'disable|tamper|persist|credential|lsass|admin|download|ransom') { 'High' } else { 'Medium' }
 
     $metadata = [ordered]@{
@@ -84,8 +60,8 @@ foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
         enabled = $true
         queryTimeRange = 'PT1H'
         schedule = 'PT1H'
-        mitre = $mitre
-        entities = $entities
+        mitre = @()
+        entities = [ordered]@{}
         owner = 'security-detection-team'
         criticality = 'Medium'
         reviewCadence = 'P90D'

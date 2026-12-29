@@ -1,7 +1,7 @@
 {
   "id": "KQL0001",
-  "displayName": "KQL0001",
-  "description": "Detects activity identified by the DeviceInfo query. Generated draft; human review is required.",
+  "displayName": "PowerShell Proxy Downloads and Execution",
+  "description": "Finds PowerShell download cradles, proxy connection changes, and JavaScript execution chains with outbound network activity.",
   "severity": "High",
   "enabled": true,
   "queryTimeRange": "PT1H",
@@ -17,12 +17,15 @@
     },
     {
       "tactic": "Execution",
-      "technique": "T1059"
+      "technique": "T1059.007"
     }
   ],
-  "entities": ["File", "Host", "IP", "Process", "URL"],
+  "entities": {
+    "hosts": [{"deviceIdColumn": "DeviceId", "nameColumn": "DeviceName"}],
+    "ips": [{"addressColumn": "ProxyIP"}]
+  },
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",
-  "metadataApproved": true
+  "metadataApproved": false
 }

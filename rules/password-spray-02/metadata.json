@@ -1,23 +1,20 @@
 {
   "id": "password-spray-02",
-  "displayName": "Password Spray 02",
-  "description": "Detects activity identified by the DeviceInfo query. Generated draft; human review is required.",
+  "displayName": "Potential Entra Password Spray 02",
+  "description": "Finds source IPs with sign-in result codes affecting at least five distinct principals in a 20-minute window, where affected failed principals outnumber successful principals.",
   "severity": "Medium",
   "enabled": true,
   "queryTimeRange": "PT1H",
   "schedule": "PT1H",
   "mitre": [
     {
-      "tactic": "Command and Control",
-      "technique": "T1105"
+      "tactic": "Credential Access",
+      "technique": "T1110.003"
     }
   ],
-  "entities": [
-    "Account",
-    "IP"
-  ],
+  "entities": {"ips": [{"addressColumn": "IPAddress"}]},
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",
-  "metadataApproved": true
+  "metadataApproved": false
 }

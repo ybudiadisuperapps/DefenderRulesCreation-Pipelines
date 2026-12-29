@@ -63,6 +63,9 @@ jobs:
           ./scripts/Request-DefenderMetadataApproval.ps1 `
             -Repository '${{ github.repository }}' `
             -PullRequestNumber '${{ github.event.pull_request.number }}'
+      - name: Test metadata mappings
+        shell: pwsh
+        run: ./scripts/Test-MetadataMappings.ps1
       - name: Validate metadata and KQL
         shell: pwsh
         run: ./scripts/Validate-DefenderRule.ps1

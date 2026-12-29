@@ -1,7 +1,7 @@
 {
   "id": "example-suspicious-powershell",
   "displayName": "Suspicious PowerShell Download Command",
-  "description": "Detects PowerShell processes using command lines commonly associated with in-memory download and execution.",
+  "description": "Finds PowerShell processes whose command lines contain Invoke-WebRequest, DownloadString, or IEX.",
   "severity": "High",
   "enabled": true,
   "queryTimeRange": "PT1H",
@@ -10,15 +10,15 @@
     {
       "tactic": "Execution",
       "technique": "T1059.001"
-    },
-    {
-      "tactic": "Command and Control",
-      "technique": "T1105"
     }
   ],
-  "entities": ["Host", "Account", "Process"],
+  "entities": {
+    "hosts": [{"deviceIdColumn": "DeviceId", "nameColumn": "DeviceName"}],
+    "accounts": [{"nameColumn": "AccountName"}],
+    "files": [{"nameColumn": "FileName"}]
+  },
   "owner": "security-detection-team",
   "criticality": "High",
   "reviewCadence": "P90D",
-  "metadataApproved": true
+  "metadataApproved": false
 }

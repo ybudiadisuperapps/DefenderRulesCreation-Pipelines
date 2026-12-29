@@ -21,7 +21,11 @@ $kqlFiles = @(
 )
 if ($kqlFiles.Count -ne 1) { throw "Rule '$RuleId' must contain exactly one .kql file" }
 $kqlPath = $kqlFiles[0].FullName
-$metadata = Get-Content $metadataPath -Raw | ConvertFrom-Json
+$metadataJson = Get-Content $metadataPath -Raw
+if (-not (Test-Json -Json $metadataJson -SchemaFile "$PSScriptRoot/../schemas/rule.metadata.schema.json" -ErrorAction Stop)) {
+    throw "Rule '$RuleId' metadata does not conform to the schema."
+}
+$metadata = $metadataJson | ConvertFrom-Json
 if ($metadata.metadataApproved -ne $true) {
     throw "Rule '$RuleId' metadata has not been approved. Set metadataApproved to true after human review."
 }
@@ -29,6 +33,20 @@ $query = (Get-Content $kqlPath -Raw).Trim()
 
 $alertSeverity = ([string]$metadata.severity).ToLowerInvariant()
 if ($alertSeverity -eq 'informational') { $alertSeverity = 'informational' }
+
+$tactics = @(
+    foreach ($tacticGroup in @($metadata.mitre | Group-Object tactic)) {
+        $techniques = @(
+            foreach ($techniqueGroup in @($tacticGroup.Group | Group-Object { ($_.technique -split '\.')[0] })) {
+                $subTechniques = @($techniqueGroup.Group | Where-Object { $_.technique -match '\.' } | ForEach-Object { $_.technique } | Sort-Object -Unique)
+                $technique = [ordered]@{ technique = $techniqueGroup.Name }
+                if ($subTechniques.Count -gt 0) { $technique.subTechniques = $subTechniques }
+                $technique
+            }
+        )
+        [ordered]@{ tactic = $tacticGroup.Name; techniques = $techniques }
+    }
+)
 
 $payload = [ordered]@{
     '@odata.type' = '#microsoft.graph.security.detectionRule'
@@ -52,6 +70,8 @@ $payload = [ordered]@{
             description = $metadata.description
             severity = $alertSeverity
             recommendedActions = 'Investigate the impacted entity and validate whether the activity is malicious.'
+            tactics = $tactics
+            entityMappings = $metadata.entities
         }
     }
 }
@@ -72,6 +92,23 @@ if (-not $deploymentEnabled) {
     throw "Live Defender deployment is disabled. Confirm the endpoint contract and set DEFENDER_DEPLOYMENT_ENABLED=true."
 }
 
+$mappingCount = @($metadata.entities.PSObject.Properties | ForEach-Object { $_.Value }).Count
+if ($mappingCount -gt 0) {
+    if (-not $env:DEFENDER_HUNTING_ACCESS_TOKEN -or -not $env:DEFENDER_ADVANCED_HUNTING_URL) {
+        throw 'DEFENDER_HUNTING_ACCESS_TOKEN and DEFENDER_ADVANCED_HUNTING_URL are required to validate entity output columns.'
+    }
+    . "$PSScriptRoot/Test-DefenderEntityColumns.ps1"
+    $huntingHeaders = @{ Authorization = "Bearer $env:DEFENDER_HUNTING_ACCESS_TOKEN"; Accept = 'application/json'; 'Content-Type' = 'application/json' }
+    $huntingBody = @{ Query = $query } | ConvertTo-Json -Compress
+    try {
+        $huntingResponse = Invoke-RestMethod -Method Post -Uri $env:DEFENDER_ADVANCED_HUNTING_URL -Headers $huntingHeaders -Body $huntingBody -TimeoutSec 300
+    } catch {
+        throw "Unable to validate output columns for rule '$RuleId': $($_.Exception.Message)"
+    }
+    if ($null -eq $huntingResponse.Schema) { throw "Advanced Hunting returned no output schema for rule '$RuleId'." }
+    Test-DefenderEntityColumns -Entities $metadata.entities -Schema @($huntingResponse.Schema) -RuleId $RuleId
+}
+
 $headers = @{ Authorization = "Bearer $token"; Accept = 'application/json'; 'Content-Type' = 'application/json' }
 $previousStatePath = if ($env:DEFENDER_RULE_STATE_PATH) { $env:DEFENDER_RULE_STATE_PATH } else { Join-Path $env:GITHUB_WORKSPACE "previous-$RuleId.json" }
 $previous = $null
@@ -79,6 +116,9 @@ try {
     $previous = Invoke-RestMethod -Method Get -Uri "$deployEndpoint/$RuleId" -Headers $headers -TimeoutSec 60
     $previous | ConvertTo-Json -Depth 10 | Set-Content -Path $previousStatePath -Encoding utf8
 } catch {
+    if ($_.Exception.Response.StatusCode -ne 404) {
+        throw "Unable to retrieve previous rule state for '$RuleId': $($_.Exception.Message)"
+    }
     Write-Output "No previous rule state was available for $RuleId"
 }
 
@@ -117,4 +157,51 @@ if ($null -ne $previous) {
     }
     Write-Output "Created $RuleId"
 }
-$response | ConvertTo-Json -Depth 10 -Compress
+
+$deployed = Invoke-RestMethod -Method Get -Uri "$deployEndpoint/$RuleId" -Headers $headers -TimeoutSec 60
+$actualTemplate = $deployed.detectionAction.alertTemplate
+if ($null -eq $actualTemplate) { throw "Deployed rule '$RuleId' has no alert template." }
+
+$expectedTechniques = @($metadata.mitre | ForEach-Object { "$($_.tactic)|$($_.technique)" } | Sort-Object -Unique)
+$actualTechniques = @(
+    foreach ($tactic in $actualTemplate.tactics) {
+        foreach ($technique in $tactic.techniques) {
+            $subTechniques = @($technique.subTechniques | Where-Object { $_ })
+            if ($subTechniques.Count -gt 0) {
+                foreach ($subTechnique in $subTechniques) { "$($tactic.tactic)|$subTechnique" }
+                $parent = "$($tactic.tactic)|$($technique.technique)"
+                if ($expectedTechniques -ccontains $parent) { $parent }
+            } else {
+                "$($tactic.tactic)|$($technique.technique)"
+            }
+        }
+    }
+)
+$actualTechniques = @($actualTechniques | Sort-Object -Unique)
+if (($expectedTechniques -join "`n") -cne ($actualTechniques -join "`n")) {
+    throw "Deployed rule '$RuleId' MITRE mappings do not match the approved metadata."
+}
+
+$entityTypes = @('accounts', 'hosts', 'ips', 'files', 'processes', 'urls', 'mailboxes',
+    'registryValues', 'azureResources', 'amazonResources', 'googleCloudResources',
+    'cloudApplications', 'dns', 'mailClusters', 'mailMessages', 'oAuthApplications', 'securityGroups')
+foreach ($entityType in $entityTypes) {
+    $expectedMappings = @($metadata.entities.$entityType)
+    $actualMappings = @($actualTemplate.entityMappings.$entityType)
+    $expectedMappings = @($expectedMappings | Where-Object { $null -ne $_ })
+    $actualMappings = @($actualMappings | Where-Object { $null -ne $_ })
+    if ($expectedMappings.Count -ne $actualMappings.Count) {
+        throw "Deployed rule '$RuleId' $entityType mapping count does not match the approved metadata."
+    }
+    foreach ($expected in $expectedMappings) {
+        $matches = @($actualMappings | Where-Object {
+            $actual = $_
+            @($expected.PSObject.Properties | Where-Object { $actual.($_.Name) -cne $_.Value }).Count -eq 0
+        })
+        if ($matches.Count -ne 1) {
+            throw "Deployed rule '$RuleId' $entityType mappings do not match the approved metadata."
+        }
+    }
+}
+Write-Output "Verified deployed MITRE and entity mappings for $RuleId"
+$deployed | ConvertTo-Json -Depth 15 -Compress
