@@ -13,7 +13,10 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 ## Creating a rule
 
 1. Create a branch and add exactly one KQL file under `rules/<rule-id>/`, for example `rules/<rule-id>/Detection.kql`.
-2. Open a pull request. The workflow generates `rules/<rule-id>/metadata.json` from the KQL.
+2. Open a pull request. For recognized KQL patterns, the workflow creates an
+   unapproved `rules/<rule-id>/metadata.json` draft. If the detection intent cannot
+   be inferred safely, provide a complete `rules/<rule-id>/metadata.proposal.json`
+   matching the metadata schema; the generator copies it as an unapproved draft.
 3. Review every generated field against `schemas/rule.metadata.schema.json`.
 4. Approve the generated metadata after reviewing every field.
    The `Validate Defender Rule` job posts or updates a PR comment listing every
@@ -33,6 +36,26 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 5. The workflow validates metadata and KQL, compares deployed rules, and runs five live-data simulation iterations when enabled.
 6. Obtain the independent approval required by the repository ruleset.
 7. Merge to `main` to promote the rule to the protected `production-defender` environment.
+
+Automatic generation recognizes only narrowly defined PowerShell command and
+multiple-account sign-in patterns; other queries require a human-authored
+proposal. Schema validation cannot establish whether a proposal's description,
+MITRE technique, tactic, or entity meaning matches the KQL. Review every field
+against the query before approval. The generator only suggests entity columns
+from a final explicit `project` list; other entity mappings must be supplied in
+the proposal or added during review.
+Before live deployment, Advanced Hunting checks mapped columns against the
+actual query output schema, including their types. New rules are read back
+after creation to verify their deployed settings and mappings. A readback
+mismatch fails deployment but does not delete the created rule; review it in
+Defender before retrying.
+
+`queryTimeRange`, `owner`, `criticality`, and `reviewCadence` are repository
+metadata, not Microsoft Graph detection-rule properties. In particular,
+`queryTimeRange` does not configure Defender's service lookback. Review the
+query's own time filters and Defender's schedule-dependent lookback separately.
+The hourly schedule, one-hour query window, medium severity, and owner in
+automatic drafts are starting points, not inferred facts.
 
 ## Required GitHub configuration
 

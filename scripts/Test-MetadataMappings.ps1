@@ -7,6 +7,19 @@ $root = Join-Path ([System.IO.Path]::GetTempPath()) ("defender-mapping-test-" + 
 $repositoryRoot = (Resolve-Path "$PSScriptRoot/..").Path
 try {
     New-Item -ItemType Directory -Path $root | Out-Null
+    $draftRoot = Join-Path $root 'drafts'
+    $draftDirectory = Join-Path $draftRoot 'new-rule'
+    New-Item -ItemType Directory -Path $draftDirectory -Force | Out-Null
+    Copy-Item (Join-Path $repositoryRoot 'rules/example-suspicious-powershell/rule.kql') $draftDirectory
+    & "$PSScriptRoot/New-DefenderRuleMetadata.ps1" -RuleRoot $draftRoot -Write
+    $draft = Get-Content (Join-Path $draftDirectory 'metadata.json') -Raw | ConvertFrom-Json
+    if ($draft.metadataApproved -ne $false -or
+        $draft.mitre[0].technique -ne 'T1059.001' -or
+        $draft.entities.hosts[0].deviceIdColumn -ne 'DeviceId' -or
+        $draft.description -notmatch 'Invoke-WebRequest') {
+        throw 'New PowerShell metadata draft does not match the query.'
+    }
+
     foreach ($ruleId in @('password-spray-01', 'example-suspicious-powershell', 'KQL0001', 'KQL0002')) {
         Copy-Item -Path (Join-Path $repositoryRoot "rules/$ruleId") -Destination $root -Recurse
         $metadataPath = Join-Path $root "$ruleId/metadata.json"
