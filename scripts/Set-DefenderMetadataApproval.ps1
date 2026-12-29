@@ -28,6 +28,10 @@ try {
     throw "Metadata file '$metadataPath' contains invalid JSON: $($_.Exception.Message)"
 }
 
+if ($metadata.metadataApproved -isnot [bool]) {
+    throw "Metadata file '$metadataPath' must contain a boolean metadataApproved field."
+}
+
 $approvedValue = -not $Unapprove
 if ($metadata.metadataApproved -eq $approvedValue) {
     $state = if ($approvedValue) { 'true' } else { 'false' }

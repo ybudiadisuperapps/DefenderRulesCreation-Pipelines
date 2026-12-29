@@ -15,13 +15,21 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 1. Create a branch and add exactly one KQL file under `rules/<rule-id>/`, for example `rules/<rule-id>/Detection.kql`.
 2. Open a pull request. The workflow generates `rules/<rule-id>/metadata.json` from the KQL.
 3. Review every generated field against `schemas/rule.metadata.schema.json`.
-4. Set `metadataApproved` to `true` to accept the generated metadata.
+4. Approve the generated metadata after reviewing every field.
    The `Validate Defender Rule` job posts or updates a PR comment listing every
    pending metadata draft and the exact field to change.
    Each pending draft also includes an **Approve** workflow link next to the sentence
    "This changes `metadataApproved` to `true`". The workflow executes
    `scripts/Set-DefenderMetadataApproval.ps1`, commits the change to the PR branch,
-   and posts success or failure feedback on the pull request.
+   and posts success or failure feedback on the pull request. Select the default
+   branch when running the workflow, and enter the PR number and rule ID shown in
+   the comment. The workflow supports open, same-repository PRs only.
+   `DEFENDER_APP_ID` and `DEFENDER_APP_PRIVATE_KEY` must be configured for an
+   installed GitHub App with contents read/write and pull request read access.
+   Its commit triggers the PR
+   checks; a commit made with the default GitHub Actions token would not.
+   The workflow must be present on the default branch before it can be run.
+   GitHub PR comments display a link rather than an executable button.
 5. The workflow validates metadata and KQL, compares deployed rules, and runs five live-data simulation iterations when enabled.
 6. Obtain the independent approval required by the repository ruleset.
 7. Merge to `main` to promote the rule to the protected `production-defender` environment.
@@ -285,6 +293,12 @@ Run the implementation smoke test:
 
 ```powershell
 pwsh ./scripts/Test-Implementation.ps1
+```
+
+Run the approval tests with Pester 5 installed:
+
+```powershell
+Invoke-Pester -Path ./scripts/tests/DefenderMetadataApproval.Tests.ps1 -CI
 ```
 
 Run the rule validator directly:
