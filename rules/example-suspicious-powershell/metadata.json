@@ -20,5 +20,5 @@
   "owner": "security-detection-team",
   "criticality": "High",
   "reviewCadence": "P90D",
-  "metadataApproved": false
+  "metadataApproved": true
 }
