@@ -1,0 +1,2 @@
+union SigninLogs, AuditLogs
+| take 1
