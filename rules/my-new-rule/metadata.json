@@ -1,1 +1,27 @@
-{"alertTitle":"Repeated Azure Portal sign-in failures","criticality":"Medium","description":"Detects repeated failed Azure Portal sign-ins grouped by user and source, meeting configured failure and IP address thresholds over the past day.","displayName":"Azure Portal Repeated Sign-In Failures","enabled":false,"entities":{"accounts":[{"upnColumn":"UserPrincipalName"}],"ips":[{"addressColumn":"IPAddress"}]},"id":"my-new-rule","mitre":[],"owner":"security-detection-team","queryTimeRange":"PT24H","recommendedActions":"Review the affected account, source IP addresses, failure reasons and sign-in activity; verify whether the attempts were authorized and investigate related successful sign-ins.","reviewCadence":"P90D","schedule":"PT24H","severity":"Medium"}
+{
+  "alertTitle": "Repeated Azure Portal sign-in failures",
+  "criticality": "Medium",
+  "description": "Detects repeated failed Azure Portal sign-ins grouped by user and source, meeting configured failure and IP address thresholds over the past day.",
+  "displayName": "Azure Portal Repeated Sign-In Failures",
+  "enabled": true,
+  "entities": {
+    "accounts": [
+      {
+        "upnColumn": "UserPrincipalName"
+      }
+    ],
+    "ips": [
+      {
+        "addressColumn": "IPAddress"
+      }
+    ]
+  },
+  "id": "my-new-rule",
+  "mitre": [],
+  "owner": "security-detection-team",
+  "queryTimeRange": "PT24H",
+  "recommendedActions": "Review the affected account, source IP addresses, failure reasons and sign-in activity; verify whether the attempts were authorized and investigate related successful sign-ins.",
+  "reviewCadence": "P90D",
+  "schedule": "PT24H",
+  "severity": "Medium"
+}
