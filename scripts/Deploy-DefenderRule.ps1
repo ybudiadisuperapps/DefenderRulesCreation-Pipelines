@@ -170,17 +170,34 @@ if ($null -eq $actualTemplate) { throw "Deployed rule '$RuleId' has no alert tem
 
 if ($null -ne $deployed) {
     $expectedStatus = if ([bool]$metadata.enabled) { 'enabled' } else { 'disabled' }
-    if ($deployed.id -cne $metadata.id -or
-        $deployed.displayName -cne $metadata.displayName -or
-        $deployed.description -cne $metadata.description -or
-        $deployed.status -ne $expectedStatus -or
-        $deployed.queryCondition.queryText -cne $query -or
-        $deployed.schedule.frequency -ne $metadata.schedule -or
-        $actualTemplate.title -cne $metadata.alertTitle -or
-        $actualTemplate.description -cne $metadata.description -or
-        $actualTemplate.recommendedActions -cne $metadata.recommendedActions -or
-        $actualTemplate.severity -ne $alertSeverity) {
-        throw "Deployed rule '$RuleId' does not match the approved metadata or query. Review the rule in Defender."
+    # Graph normalizes Duration values (for example PT24H is returned as P1D) and may change line endings.
+    $toDuration = { param($Value) try { [Xml.XmlConvert]::ToTimeSpan([string]$Value) } catch { [string]$Value } }
+    $toQuery = { param($Value) ([string]$Value -replace "`r`n", "`n").Trim() }
+    $comparisons = @(
+        @{ Field = 'id'; Expected = $metadata.id; Actual = $deployed.id }
+        @{ Field = 'displayName'; Expected = $metadata.displayName; Actual = $deployed.displayName }
+        @{ Field = 'description'; Expected = $metadata.description; Actual = $deployed.description }
+        @{ Field = 'status'; Expected = $expectedStatus; Actual = $deployed.status; IgnoreCase = $true }
+        @{ Field = 'queryCondition.queryText'; Expected = (& $toQuery $query); Actual = (& $toQuery $deployed.queryCondition.queryText) }
+        @{ Field = 'schedule.frequency'; Expected = (& $toDuration $metadata.schedule); Actual = (& $toDuration $deployed.schedule.frequency); Display = "$($metadata.schedule) vs $($deployed.schedule.frequency)" }
+        @{ Field = 'alertTemplate.title'; Expected = $metadata.alertTitle; Actual = $actualTemplate.title }
+        @{ Field = 'alertTemplate.description'; Expected = $metadata.description; Actual = $actualTemplate.description }
+        @{ Field = 'alertTemplate.recommendedActions'; Expected = $metadata.recommendedActions; Actual = $actualTemplate.recommendedActions }
+        @{ Field = 'alertTemplate.severity'; Expected = $alertSeverity; Actual = $actualTemplate.severity; IgnoreCase = $true }
+    )
+    $mismatches = @(
+        foreach ($comparison in $comparisons) {
+            $equal = if ($comparison.IgnoreCase) { $comparison.Expected -eq $comparison.Actual } else { $comparison.Expected -ceq $comparison.Actual }
+            if (-not $equal) {
+                $detail = if ($comparison.Display) { $comparison.Display }
+                    elseif ($comparison.Field -eq 'queryCondition.queryText') { "expected $(([string]$comparison.Expected).Length) chars, got $(([string]$comparison.Actual).Length) chars" }
+                    else { "expected '$($comparison.Expected)', got '$($comparison.Actual)'" }
+                "$($comparison.Field): $detail"
+            }
+        }
+    )
+    if ($mismatches.Count -gt 0) {
+        throw "Deployed rule '$RuleId' does not match the approved metadata or query. Review the rule in Defender. Differences: $($mismatches -join '; ')"
     }
 }
 

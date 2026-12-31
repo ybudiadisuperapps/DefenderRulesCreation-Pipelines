@@ -95,6 +95,10 @@ Describe 'New Defender rule deployment' {
                         Add-Member -NotePropertyName scopeColumn -NotePropertyValue 'Other'
                 } elseif ($global:deploymentTest.mismatch -eq 'mitre') {
                     $global:deploymentTest.deployed.detectionAction.alertTemplate.tactics[0].techniques[0].subTechniques[0] = 'T1110.001'
+                } elseif ($global:deploymentTest.mismatch -eq 'normalized') {
+                    $global:deploymentTest.deployed.schedule.frequency = 'PT60M'
+                    $global:deploymentTest.deployed.queryCondition.queryText =
+                        ($global:deploymentTest.deployed.queryCondition.queryText -replace "`r?`n", "`r`n") + "`r`n"
                 }
                 return $global:deploymentTest.deployed
             }
@@ -114,8 +118,14 @@ Describe 'New Defender rule deployment' {
     It 'rejects a created rule when Defender returns different metadata' {
         $global:deploymentTest.mismatch = 'severity'
         { & $script:deployScript -RuleId 'password-spray-01' -RuleRoot $script:root -SnapshotPath $script:snapshotPath } |
-            Should -Throw '*does not match the approved metadata*'
+            Should -Throw "*does not match the approved metadata*alertTemplate.severity: expected 'medium', got 'low'*"
         $global:deploymentTest.deployed | Should -Not -BeNullOrEmpty
+    }
+
+    It 'accepts equivalent durations and line endings normalized by Defender' {
+        $global:deploymentTest.mismatch = 'normalized'
+        { & $script:deployScript -RuleId 'password-spray-01' -RuleRoot $script:root -SnapshotPath $script:snapshotPath } |
+            Should -Not -Throw
     }
 
     It 'rejects a created rule when Defender returns a different entity mapping' {
