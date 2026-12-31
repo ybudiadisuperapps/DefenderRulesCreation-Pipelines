@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  checks: write
 
 concurrency:
   group: defender-snapshot-${{ github.event.pull_request.number }}
@@ -15,6 +14,7 @@ concurrency:
 
 jobs:
   snapshot:
+    name: Validate Defender Metadata Snapshot
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +35,6 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          GITHUB_TOKEN: ${{ github.token }}
           SNAPSHOT_REPOSITORY: ${{ github.repository }}
           SNAPSHOT_PR: ${{ github.event.pull_request.number }}
         run: |
