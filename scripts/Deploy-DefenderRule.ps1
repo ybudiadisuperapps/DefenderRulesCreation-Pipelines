@@ -246,14 +246,11 @@ foreach ($entityType in $entityTypes) {
     foreach ($expected in $expectedMappings) {
         $matchingMappings = @($actualMappings | Where-Object {
             $actual = $_
-            @($expected.Keys | Where-Object { $actual[$_] -cne $expected[$_] }).Count -eq 0
+            $actual.Count -eq $expected.Count -and
+                @($expected.Keys | Where-Object { -not $actual.Contains($_) -or $actual[$_] -cne $expected[$_] }).Count -eq 0
         })
         if ($matchingMappings.Count -ne 1) {
             throw "Deployed rule '$RuleId' $entityType mappings do not match the approved metadata: $describe"
-        }
-        $extraColumns = @($matchingMappings[0].Keys | Where-Object { -not $expected.Contains($_) })
-        if ($extraColumns.Count -gt 0) {
-            Write-Warning "Defender added $entityType mapping columns not in the approved metadata for '$RuleId': $(@($extraColumns | ForEach-Object { "$_=$($matchingMappings[0][$_])" }) -join ', ')"
         }
     }
 }
