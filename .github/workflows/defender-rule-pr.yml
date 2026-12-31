@@ -3,18 +3,11 @@ name: Defender Rule Pull Request
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "rules/**"
-      - "config/policy.json"
-      - "schemas/**"
-      - "scripts/**"
-      - "infra/**"
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  checks: write
+  contents: read
+  pull-requests: read
+  checks: read
   id-token: write
 
 jobs:
@@ -27,42 +20,11 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref }}
           repository: ${{ github.event.pull_request.head.repo.full_name }}
           fetch-depth: 0
-      - name: Create GitHub App token
-        if: ${{ vars.DEFENDER_APP_ID != '' && github.event.pull_request.head.repo.full_name == github.repository }}
-        id: metadata-app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.DEFENDER_APP_ID }}
-          private-key: ${{ secrets.DEFENDER_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-      - name: Generate missing metadata drafts
-        shell: pwsh
-        run: ./scripts/New-DefenderRuleMetadata.ps1 -RuleRoot ./rules -Write
-      - name: Commit metadata drafts
-        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-        env:
-          GH_TOKEN: ${{ steps.metadata-app-token.outputs.token || github.token }}
+      - name: Test structured metadata workflow
         shell: pwsh
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add --all -- rules
-          git diff --cached --quiet
-          if ($LASTEXITCODE -eq 0) {
-            Write-Output "No staged metadata changes."
-            exit 0
-          }
-          git commit -m "Generate missing Defender rule metadata drafts"
-          git push https://x-access-token:${env:GH_TOKEN}@github.com/${{ github.event.pull_request.head.repo.full_name }}.git HEAD:${{ github.event.pull_request.head.ref }}
-      - name: Prompt for metadata approval
-        env:
-          GH_TOKEN: ${{ steps.metadata-app-token.outputs.token || github.token }}
-        shell: pwsh
-        run: |
-          ./scripts/Request-DefenderMetadataApproval.ps1 `
-            -Repository '${{ github.repository }}' `
-            -PullRequestNumber '${{ github.event.pull_request.number }}'
+          Import-Module Pester -MinimumVersion 5.0
+          Invoke-Pester -Path ./scripts/tests/DefenderMetadataWorkflow.Tests.ps1,./scripts/tests/DefenderMetadataSnapshot.Tests.ps1 -CI
       - name: Test metadata mappings
         shell: pwsh
         run: ./scripts/Test-MetadataMappings.ps1
@@ -74,6 +36,7 @@ jobs:
     name: Analyze Existing Rules
     needs: validate
     runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v4
       - name: Read policy
@@ -115,6 +78,7 @@ jobs:
     name: Run Live Simulation
     needs: validate
     runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v4
       - name: Read policy
@@ -163,22 +127,10 @@ jobs:
           pattern: "*-results"
           path: .
           merge-multiple: true
-      - name: Create GitHub App token
-        if: ${{ vars.DEFENDER_APP_ID != '' }}
-        id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.DEFENDER_APP_ID }}
-          private-key: ${{ secrets.DEFENDER_APP_PRIVATE_KEY }}
       - name: Run AI metadata review
-        env:
-          AI_REVIEW_URL: ${{ vars.AI_REVIEW_URL }}
-          AI_REVIEW_TOKEN: ${{ secrets.AI_REVIEW_TOKEN }}
         shell: pwsh
         run: ./scripts/Invoke-AiMetadataReview.ps1 -OutputPath "$env:GITHUB_WORKSPACE/ai-review.json"
       - name: Publish PR summary
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
         shell: pwsh
         run: |
           $overlap = Get-Content ./overlap-results.json -Raw
@@ -189,11 +141,12 @@ jobs:
 
           - Overlap analysis: see the `overlap-results` artifact.
           - Live simulation: five iterations for every rule where enabled.
-          - AI review: advisory only. A human must accept all metadata.
+          - AI proposals are authored locally; review the structured PR description.
+          - Independent review of the latest frozen metadata commit is required.
 
           AI review JSON and complete findings are attached as workflow artifacts.
           "@
-          gh pr comment '${{ github.event.pull_request.number }}' --body "$body"
+          $body >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
           name: ai-review

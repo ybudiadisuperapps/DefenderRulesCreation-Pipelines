@@ -11,11 +11,11 @@ Describe 'New Defender rule metadata' {
         $script:metadataPath = Join-Path $script:ruleDir 'metadata.json'
     }
 
-    It 'creates a specific unapproved PowerShell draft with projected entities' {
+    It 'creates a specific PowerShell proposal with projected entities' {
         Copy-Item (Join-Path $script:repoRoot 'rules\example-suspicious-powershell\rule.kql') $script:ruleDir
         & $script:generator -RuleRoot $script:root -Write
         $metadata = Get-Content $script:metadataPath -Raw | ConvertFrom-Json
-        $metadata.metadataApproved | Should -BeFalse
+        $metadata.PSObject.Properties.Name | Should -Not -Contain 'metadataApproved'
         $metadata.displayName | Should -Be 'PowerShell Download or Execution Commands'
         $metadata.description | Should -Match 'Invoke-WebRequest'
         $metadata.mitre[0].technique | Should -Be 'T1059.001'
@@ -61,7 +61,7 @@ SigninLogs
         $metadata = Get-Content $script:metadataPath -Raw | ConvertFrom-Json
         $metadata.mitre[0].technique | Should -Be 'T1110.003'
         $metadata.entities.ips[0].addressColumn | Should -Be 'IPAddress'
-        $metadata.metadataApproved | Should -BeFalse
+        $metadata.PSObject.Properties.Name | Should -Not -Contain 'metadataApproved'
     }
 
     It 'requires a proposal for an unrecognized query' {
@@ -70,7 +70,7 @@ SigninLogs
         Test-Path $script:metadataPath | Should -BeFalse
     }
 
-    It 'uses a schema-valid proposal but requires new human approval' {
+    It 'uses a schema-valid proposal without an approval flag' {
         Set-Content (Join-Path $script:ruleDir 'rule.kql') `
             'DeviceEvents | where ActionType == "AntivirusDetection" | project Timestamp, DeviceId'
         $proposal = Get-Content (Join-Path $script:repoRoot 'rules\example-suspicious-powershell\metadata.json') -Raw |
@@ -83,7 +83,7 @@ SigninLogs
         $proposal | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $script:ruleDir 'metadata.proposal.json')
         & $script:generator -RuleRoot $script:root -Write
         $metadata = Get-Content $script:metadataPath -Raw | ConvertFrom-Json
-        $metadata.metadataApproved | Should -BeFalse
+        $metadata.PSObject.Properties.Name | Should -Not -Contain 'metadataApproved'
         $metadata.displayName | Should -Be $proposal.displayName
     }
 

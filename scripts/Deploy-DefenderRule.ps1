@@ -3,10 +3,12 @@ param(
     [Parameter(Mandatory)]
     [string]$RuleId,
     [string]$RuleRoot = "$PSScriptRoot/../rules",
+    [string]$SnapshotPath = "$PSScriptRoot/../.defender/metadata-snapshot.json",
     [switch]$WhatIf
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/DefenderMetadata.ps1"
 $directory = Join-Path $RuleRoot $RuleId
 if (-not (Test-Path $directory)) { throw "Rule '$RuleId' was not found" }
 
@@ -26,10 +28,8 @@ if (-not (Test-Json -Json $metadataJson -SchemaFile "$PSScriptRoot/../schemas/ru
     throw "Rule '$RuleId' metadata does not conform to the schema."
 }
 $metadata = $metadataJson | ConvertFrom-Json
-if ($metadata.metadataApproved -ne $true) {
-    throw "Rule '$RuleId' metadata has not been approved. Set metadataApproved to true after human review."
-}
 $query = (Get-Content $kqlPath -Raw).Trim()
+Test-DefenderMetadata -Metadata $metadata -Query $query -RuleId $RuleId
 
 $alertSeverity = ([string]$metadata.severity).ToLowerInvariant()
 if ($alertSeverity -eq 'informational') { $alertSeverity = 'informational' }
@@ -66,10 +66,10 @@ $payload = [ordered]@{
         '@odata.type' = '#microsoft.graph.security.detectionAction'
         alertTemplate = [ordered]@{
             '@odata.type' = '#microsoft.graph.security.alertTemplate'
-            title = $metadata.displayName
+            title = $metadata.alertTitle
             description = $metadata.description
             severity = $alertSeverity
-            recommendedActions = 'Investigate the impacted entity and validate whether the activity is malicious.'
+            recommendedActions = $metadata.recommendedActions
             tactics = $tactics
             entityMappings = $metadata.entities
         }
@@ -80,6 +80,11 @@ if ($WhatIf) {
     Write-Output "DRY-RUN: $($payload | ConvertTo-Json -Depth 10 -Compress)"
     exit 0
 }
+
+. "$PSScriptRoot/Test-DefenderMetadataSnapshot.ps1"
+Test-DefenderMetadataSnapshot -SnapshotPath $SnapshotPath -RuleRoot $RuleRoot -RuleId $RuleId | Out-Null
+& "$PSScriptRoot/Test-DefenderDeploymentApproval.ps1" -SnapshotPath $SnapshotPath -RuleRoot $RuleRoot `
+    -Repository $env:GITHUB_REPOSITORY -CommitSha $env:GITHUB_SHA
 
 $token = $env:DEFENDER_ACCESS_TOKEN
 $deployEndpoint = $env:DEFENDER_DEPLOYMENT_URL
@@ -162,7 +167,7 @@ $deployed = Invoke-RestMethod -Method Get -Uri "$deployEndpoint/$RuleId" -Header
 $actualTemplate = $deployed.detectionAction.alertTemplate
 if ($null -eq $actualTemplate) { throw "Deployed rule '$RuleId' has no alert template." }
 
-if ($null -eq $previous) {
+if ($null -ne $deployed) {
     $expectedStatus = if ([bool]$metadata.enabled) { 'enabled' } else { 'disabled' }
     if ($deployed.id -cne $metadata.id -or
         $deployed.displayName -cne $metadata.displayName -or
@@ -170,10 +175,11 @@ if ($null -eq $previous) {
         $deployed.status -ne $expectedStatus -or
         $deployed.queryCondition.queryText -cne $query -or
         $deployed.schedule.frequency -ne $metadata.schedule -or
-        $actualTemplate.title -cne $metadata.displayName -or
+        $actualTemplate.title -cne $metadata.alertTitle -or
         $actualTemplate.description -cne $metadata.description -or
+        $actualTemplate.recommendedActions -cne $metadata.recommendedActions -or
         $actualTemplate.severity -ne $alertSeverity) {
-        throw "Created rule '$RuleId' does not match the approved metadata or query. Review the rule in Defender."
+        throw "Deployed rule '$RuleId' does not match the approved metadata or query. Review the rule in Defender."
     }
 }
 
@@ -213,7 +219,7 @@ foreach ($entityType in $entityTypes) {
             $actual = $_
             $differentFields = @($expected.PSObject.Properties | Where-Object { $actual.($_.Name) -cne $_.Value })
             $unexpectedFields = @(
-                if ($null -eq $previous) {
+                if ($null -ne $deployed) {
                     $actual.PSObject.Properties | Where-Object {
                         $_.Name -ne '@odata.type' -and $null -ne $_.Value -and
                         $null -eq $expected.PSObject.Properties[$_.Name]

@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/DefenderMetadata.ps1"
 $generatedCount = 0
 
 function Get-ProjectedEntity {
@@ -66,7 +67,6 @@ foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
         if ($metadata.id -cne $directory.Name) {
             throw "Metadata proposal ID must match '$($directory.Name)'."
         }
-        $metadata.metadataApproved = $false
     } else {
         $title = $null
         $description = $null
@@ -106,7 +106,8 @@ foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
             owner = 'security-detection-team'
             criticality = 'Medium'
             reviewCadence = 'P90D'
-            metadataApproved = $false
+            alertTitle = $title
+            recommendedActions = 'Investigate the matching event, affected entities, and related activity to determine whether it is malicious.'
         }
     }
 
@@ -120,6 +121,7 @@ foreach ($directory in Get-ChildItem -Path $RuleRoot -Directory) {
     }
 
     $metadataJson = $metadata | ConvertTo-Json -Depth 20
+    Test-DefenderMetadata -Metadata ([pscustomobject]$metadata) -Query $kql -RuleId $directory.Name
     if ($metadata.description -match '(?i)^detects activity identified by the .* query') {
         throw "Metadata for '$($directory.Name)' contains a generic description."
     }

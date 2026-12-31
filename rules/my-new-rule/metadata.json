@@ -33,5 +33,6 @@
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",
-  "metadataApproved": true
+  "alertTitle": "PowerShell Download or Execution Commands",
+  "recommendedActions": "Investigate the matching event, affected entities, and related activity to determine whether it is malicious."
 }

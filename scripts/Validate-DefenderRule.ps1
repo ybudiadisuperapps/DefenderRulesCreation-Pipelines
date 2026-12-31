@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/DefenderMetadata.ps1"
 $failed = $false
 $ruleDirectories = Get-ChildItem -Path $RuleRoot -Directory
 
@@ -36,13 +37,9 @@ foreach ($directory in $ruleDirectories) {
         continue
     }
     if (-not (Test-Path $metadataPath)) {
-        & "$PSScriptRoot/New-DefenderRuleMetadata.ps1" -RuleRoot $RuleRoot -Write
-        if (-not (Test-Path $metadataPath)) {
-            Write-Output "::error::$directory/metadata.json could not be generated"
-            $failed = $true
-            continue
-        }
-        Write-Output "::warning::$directory/metadata.json was generated from the KQL file and requires human approval"
+        Write-Output "::error::$directory/metadata.json is missing; submit structured PR metadata for the snapshot workflow."
+        $failed = $true
+        continue
     }
 
     try {
@@ -63,7 +60,7 @@ foreach ($directory in $ruleDirectories) {
         continue
     }
 
-    $required = @('id','displayName','description','severity','enabled','queryTimeRange','schedule','mitre','entities','owner','criticality','reviewCadence','metadataApproved')
+    $required = @('id','displayName','description','severity','enabled','queryTimeRange','schedule','mitre','entities','owner','criticality','reviewCadence','alertTitle','recommendedActions')
     foreach ($name in $required) {
         if (-not ($metadata.PSObject.Properties.Name -contains $name)) {
             Write-Output "::error::$metadataPath is missing required property '$name'"
@@ -91,21 +88,17 @@ foreach ($directory in $ruleDirectories) {
         Write-Output "::error::Invalid schedule '$($metadata.schedule)'"
         $failed = $true
     }
-    if ($metadata.metadataApproved -ne $true) {
-        Write-Output "::error::$metadataPath metadataApproved must be true after human review"
+    $kql = (Get-Content $kqlPath -Raw).Trim()
+    try {
+        Test-DefenderMetadata -Metadata $metadata -Query $kql -RuleId $directory.Name
+    } catch {
+        Write-Output "::error::$($_.Exception.Message)"
         $failed = $true
     }
-
-    $kql = (Get-Content $kqlPath -Raw).Trim()
     if ($kql.Length -lt 20) {
         Write-Output "::error::KQL query is empty or too short"
         $failed = $true
     }
-    if ($kql -match '(?i)\b(create|alter|drop|delete|ingest|externaldata)\b') {
-        Write-Output "::error::KQL query contains a prohibited mutating or external operator"
-        $failed = $true
-    }
-
     $kqlLines = $kql -split "`r?`n"
     $meaningfulLines = @(
         foreach ($line in $kqlLines) {

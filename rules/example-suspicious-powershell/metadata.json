@@ -13,12 +13,26 @@
     }
   ],
   "entities": {
-    "hosts": [{"deviceIdColumn": "DeviceId", "nameColumn": "DeviceName"}],
-    "accounts": [{"nameColumn": "AccountName"}],
-    "files": [{"nameColumn": "FileName"}]
+    "hosts": [
+      {
+        "deviceIdColumn": "DeviceId",
+        "nameColumn": "DeviceName"
+      }
+    ],
+    "accounts": [
+      {
+        "nameColumn": "AccountName"
+      }
+    ],
+    "files": [
+      {
+        "nameColumn": "FileName"
+      }
+    ]
   },
   "owner": "security-detection-team",
   "criticality": "High",
   "reviewCadence": "P90D",
-  "metadataApproved": true
+  "alertTitle": "Suspicious PowerShell Download Command",
+  "recommendedActions": "Investigate the matching event, affected entities, and related activity to determine whether it is malicious."
 }

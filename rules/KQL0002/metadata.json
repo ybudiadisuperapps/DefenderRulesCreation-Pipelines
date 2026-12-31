@@ -11,5 +11,6 @@
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",
-  "metadataApproved": true
+  "alertTitle": "Audit Log Sample",
+  "recommendedActions": "Investigate the matching event, affected entities, and related activity to determine whether it is malicious."
 }
