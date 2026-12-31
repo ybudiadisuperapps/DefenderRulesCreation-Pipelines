@@ -104,7 +104,7 @@ jobs:
         if: steps.policy.outputs.enabled == 'true' && vars.AZURE_CLIENT_ID != ''
         shell: pwsh
         run: |
-          $token = az account get-access-token --resource https://api.security.microsoft.com --query accessToken -o tsv
+          $token = az account get-access-token --resource https://graph.microsoft.com --query accessToken -o tsv
           "DEFENDER_ACCESS_TOKEN=$token" >> $env:GITHUB_ENV
       - name: Run five live-data iterations
         shell: pwsh

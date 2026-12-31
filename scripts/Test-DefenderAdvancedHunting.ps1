@@ -28,7 +28,7 @@ try {
             grant_type = "client_credentials"
             client_id = $ClientId
             client_secret = $plainSecret
-            scope = "https://api.security.microsoft.com/.default"
+            scope = "https://graph.microsoft.com/.default"
         } `
         -TimeoutSec 60
 
@@ -38,17 +38,17 @@ try {
     $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($segment)) | ConvertFrom-Json
 
     $roles = @($claims.roles)
-    if ($roles -notcontains "AdvancedHunting.Read.All") {
-        throw "The token lacks AdvancedHunting.Read.All. Token roles: $($roles -join ', ')."
+    if ($roles -notcontains "ThreatHunting.Read.All" -and $roles -notcontains "ThreatHunting.ReadWrite.All") {
+        throw "The token lacks ThreatHunting.Read.All. Token roles: $($roles -join ', ')."
     }
 
     $expires = ([DateTimeOffset]::FromUnixTimeSeconds([int64]$claims.exp)).UtcDateTime.ToString("o")
-    Write-Output "Token valid for AdvancedHunting.Read.All until $expires."
+    Write-Output "Token valid for ThreatHunting.Read.All until $expires."
 
     $body = @{ Query = $Query } | ConvertTo-Json -Compress
     $response = Invoke-RestMethod `
         -Method Post `
-        -Uri "https://api.security.microsoft.com/api/advancedhunting/run" `
+        -Uri "https://graph.microsoft.com/v1.0/security/runHuntingQuery" `
         -Headers @{
             Authorization = "Bearer $token"
             Accept = "application/json"

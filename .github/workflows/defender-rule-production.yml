@@ -47,7 +47,7 @@ jobs:
       - name: Acquire Advanced Hunting access token
         shell: pwsh
         run: |
-          $token = az account get-access-token --resource https://api.security.microsoft.com --query accessToken -o tsv
+          $token = az account get-access-token --resource https://graph.microsoft.com --query accessToken -o tsv
           if ($LASTEXITCODE -ne 0 -or -not $token) { throw "Unable to obtain Advanced Hunting access token." }
           Write-Output "::add-mask::$token"
           "DEFENDER_HUNTING_ACCESS_TOKEN=$token" >> $env:GITHUB_ENV
