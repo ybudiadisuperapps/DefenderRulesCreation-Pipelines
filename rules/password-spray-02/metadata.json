@@ -12,9 +12,16 @@
       "technique": "T1110.003"
     }
   ],
-  "entities": {"ips": [{"addressColumn": "IPAddress"}]},
+  "entities": {
+    "ips": [
+      {
+        "addressColumn": "IPAddress"
+      }
+    ]
+  },
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",
-  "metadataApproved": true
+  "alertTitle": "Potential Entra Password Spray 02",
+  "recommendedActions": "Investigate the matching event, affected entities, and related activity to determine whether it is malicious."
 }

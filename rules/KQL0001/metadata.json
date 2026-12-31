@@ -21,11 +21,21 @@
     }
   ],
   "entities": {
-    "hosts": [{"deviceIdColumn": "DeviceId", "nameColumn": "DeviceName"}],
-    "ips": [{"addressColumn": "ProxyIP"}]
+    "hosts": [
+      {
+        "deviceIdColumn": "DeviceId",
+        "nameColumn": "DeviceName"
+      }
+    ],
+    "ips": [
+      {
+        "addressColumn": "ProxyIP"
+      }
+    ]
   },
   "owner": "security-detection-team",
   "criticality": "Medium",
   "reviewCadence": "P90D",
-  "metadataApproved": true
+  "alertTitle": "PowerShell Proxy Downloads and Execution",
+  "recommendedActions": "Investigate the matching event, affected entities, and related activity to determine whether it is malicious."
 }

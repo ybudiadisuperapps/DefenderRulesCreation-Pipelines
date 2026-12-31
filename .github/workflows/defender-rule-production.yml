@@ -26,6 +26,13 @@ jobs:
         shell: pwsh
         run: |
           az bicep build --file ./infra/bicep/defender-rule.bicep --stdout | Out-Null
+      - name: Verify reviewed metadata snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          ./scripts/Test-DefenderDeploymentApproval.ps1 `
+            -Repository $env:GITHUB_REPOSITORY -CommitSha $env:GITHUB_SHA
       - name: Log in to Azure
         uses: azure/login@v2
         with:
@@ -64,10 +71,14 @@ jobs:
             exit 0
           }
           foreach ($ruleId in $ruleIds) {
+            . ./scripts/Test-DefenderMetadataSnapshot.ps1
+            Test-DefenderMetadataSnapshot -SnapshotPath ./.defender/metadata-snapshot.json `
+              -RuleRoot ./rules -RuleId $ruleId | Out-Null
             ./scripts/Deploy-DefenderRule.ps1 -RuleId $ruleId -WhatIf
           }
       - name: Deploy changed rules
         env:
+          GH_TOKEN: ${{ github.token }}
           DEFENDER_DEPLOYMENT_URL: ${{ vars.DEFENDER_DEPLOYMENT_URL }}
           DEFENDER_DEPLOYMENT_ENABLED: ${{ vars.DEFENDER_DEPLOYMENT_ENABLED }}
           DEFENDER_ADVANCED_HUNTING_URL: ${{ vars.DEFENDER_ADVANCED_HUNTING_URL }}

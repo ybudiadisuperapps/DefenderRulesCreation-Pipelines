@@ -12,43 +12,70 @@ This repository implements a pull-request-first Microsoft Defender XDR custom de
 
 ## Creating a rule
 
-1. Create a branch and add exactly one KQL file under `rules/<rule-id>/`, for example `rules/<rule-id>/Detection.kql`.
-2. Open a pull request. For recognized KQL patterns, the workflow creates an
-   unapproved `rules/<rule-id>/metadata.json` draft. If the detection intent cannot
-   be inferred safely, provide a complete `rules/<rule-id>/metadata.proposal.json`
-   matching the metadata schema; the generator copies it as an unapproved draft.
-3. Review every generated field against `schemas/rule.metadata.schema.json`.
-4. Approve the generated metadata after reviewing every field.
-   The `Validate Defender Rule` job posts or updates a PR comment listing every
-   pending metadata draft and the exact field to change.
-   Each pending draft also includes an **Approve** workflow link next to the sentence
-   "This changes `metadataApproved` to `true`". The workflow executes
-   `scripts/Set-DefenderMetadataApproval.ps1`, commits the change to the PR branch,
-   and posts success or failure feedback on the pull request. Select the default
-   branch when running the workflow, and enter the PR number and rule ID shown in
-   the comment. The workflow supports open, same-repository PRs only.
-   `DEFENDER_APP_ID` and `DEFENDER_APP_PRIVATE_KEY` must be configured for an
-   installed GitHub App with contents read/write and pull request read access.
-   Its commit triggers the PR
-   checks; a commit made with the default GitHub Actions token would not.
-   The workflow must be present on the default branch before it can be run.
-   GitHub PR comments display a link rather than an executable button.
-5. The workflow validates metadata and KQL, compares deployed rules, and runs five live-data simulation iterations when enabled.
-6. Obtain the independent approval required by the repository ruleset.
-7. Merge to `main` to promote the rule to the protected `production-defender` environment.
+1. Create a feature branch and add one KQL file under `rules/<rule-id>/`.
+2. Analyse it locally, then use `.github/prompts/defender-metadata.prompt.md`
+   with GitHub Copilot to draft a JSON envelope matching
+   `schemas/pr.metadata.schema.json`. Copilot supplies recommendations, not approval.
+3. Review/edit the proposal. Include every added or modified rule exactly once,
+   its normalized KQL SHA256, metadata, exact KQL evidence, and unresolved findings.
+4. Validate and render the PR body locally; commit and push your KQL separately.
+   Use `-Create` only when ready to open the PR, or paste the rendered body into
+   GitHub's **Add a description** field.
+5. The trusted snapshot workflow validates the structured PR description and
+   freezes derived `metadata.json` files and `.defender/metadata-snapshot.json`
+   in one GitHub App commit. It never executes feature-branch code.
+6. Obtain independent review of that latest commit and pass deterministic PR,
+   overlap, and simulation checks. Editing metadata in the description or changing
+   KQL invalidates the snapshot. Narrative-only edits do not create a commit.
+7. Merge to `main`, obtain the protected production-environment approval, and
+   verify the deployment readback.
 
-Automatic generation recognizes only narrowly defined PowerShell command and
-multiple-account sign-in patterns; other queries require a human-authored
-proposal. Schema validation cannot establish whether a proposal's description,
-MITRE technique, tactic, or entity meaning matches the KQL. Review every field
-against the query before approval. The generator only suggests entity columns
-from a final explicit `project` list; other entity mappings must be supplied in
-the proposal or added during review.
-Before live deployment, Advanced Hunting checks mapped columns against the
-actual query output schema, including their types. New rules are read back
-after creation to verify their deployed settings and mappings. A readback
-mismatch fails deployment but does not delete the created rule; review it in
-Defender before retrying.
+```powershell
+pwsh .\scripts\New-DefenderRulePullRequest.ps1 -RuleId my-rule -AnalyseOnly
+# Review the Copilot-generated envelope saved outside the repository.
+pwsh .\scripts\New-DefenderRulePullRequest.ps1 `
+  -ProposalPath "$env:TEMP\defender-proposal.json" `
+  -OutputPath "$env:TEMP\defender-pr-body.md"
+# After committing and pushing the feature branch:
+gh pr create --base main --title "Add Defender detection rule" `
+  --body-file "$env:TEMP\defender-pr-body.md"
+```
+
+The envelope belongs inside exactly one marked block:
+
+````text
+<!-- defender-metadata:v1 -->
+```json
+{"version":1,"rules":[{"id":"my-rule","kqlSha256":"<64 lowercase hex characters>","metadata":{},"evidence":[{"field":"mitre/T1059.001","quote":"powershell.exe","reason":"The query selects PowerShell processes."}],"findings":[]}]}
+```
+<!-- /defender-metadata -->
+````
+
+Replace the illustrative empty metadata with all required schema fields.
+Use `mitre/<technique-id>` evidence for every mapped technique. Error findings
+block snapshots; warnings remain visible for human review and live validation.
+Optional `operationalRecommendations.scope` is advisory and is not submitted to
+Graph. No automated response actions are supported by this authoring flow.
+
+The PR description is authoritative during authoring. Committed metadata is a
+derived immutable deployment snapshot, not a second editable source. Direct
+metadata edits are overwritten from the description when a snapshot is made.
+Changes after merge cannot alter the deployed snapshot. Missing, forged, or stale
+snapshots and missing independent review block deployment; reruns never regenerate
+metadata or call AI. Same-repository feature branches are supported; fork snapshots,
+rule renames, and deletions require a separate migration.
+
+The former approval-flag/comment workflow has been removed. A GitHub App is used
+only for snapshot authentication and commits, not AI inference or approval.
+GitHub Models is retired; this implementation uses local Copilot-assisted drafting
+and makes no inference calls in CI. It is not an unattended model API.
+
+Static analysis recognizes simple final projections and aliases but explicitly
+leaves complex output shapes unknown. Schema checks and pinned ATT&CK relationships
+cannot prove detection intent: humans must verify the KQL evidence. Before live
+deployment, Advanced Hunting checks mapped string columns against the actual
+output schema. Create and update readback checks verify all submitted settings.
+Failures do not roll back the rule automatically; review it in Defender before retrying.
 
 `queryTimeRange`, `owner`, `criticality`, and `reviewCadence` are repository
 metadata, not Microsoft Graph detection-rule properties. In particular,
@@ -69,9 +96,8 @@ pwsh ./scripts/Set-GitHubVariables.ps1 `
 ```
 
 The script defaults `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and
-`DEFENDER_ADVANCED_HUNTING_URL` for this implementation. Add `-AiReviewUrl`
-if an approved AI review endpoint is available. Use `-WhatIf` to preview the
-repository variable changes.
+`DEFENDER_ADVANCED_HUNTING_URL` for this implementation. Use `-WhatIf` to preview
+the repository variable changes. An AI review endpoint is not needed for this flow.
 
 Configure repository or environment variables:
 
@@ -80,7 +106,6 @@ Configure repository or environment variables:
 - `DEFENDER_DEPLOYMENT_URL`
 - `DEFENDER_RULE_INVENTORY_URL`
 - `DEFENDER_ADVANCED_HUNTING_URL`
-- `AI_REVIEW_URL` (optional)
 
 Configure repository or environment secrets:
 
@@ -106,7 +131,7 @@ Live simulation requires `DEFENDER_ACCESS_TOKEN`.
 returned by the final query, not merely mentioned earlier in the query.
 Review the actual Advanced Hunting result schema before approving metadata.
 Empty mappings are appropriate for sample queries with no supported entity or
-attack classification. Generated drafts intentionally leave both mappings empty.
+attack classification; do not deploy a sample query as a threat detection.
 
 The deployment adapter submits these values under `detectionAction.alertTemplate`
 and reads the rule back to check the mappings. Before changing a rule with entity
@@ -120,6 +145,31 @@ Changed metadata requires renewed human approval before deployment.
 ## Merge controls
 
 Apply `.github/rulesets/main.json` to the GitHub repository with an administrator account or configure equivalent branch protection. The ruleset requires pull-request reviews, status checks, branch freshness, and blocks merge by the author.
+
+Before retiring the old gate on the default branch, configure the installed App
+with contents read/write and pull request read access. Set `DEFENDER_APP_ID` as
+an Actions variable and `DEFENDER_APP_PRIVATE_KEY` as a secret. The trusted
+snapshot workflow publishes **Validate Defender Metadata Snapshot** using
+GitHub Actions checks permissions; make that check required. Enable stale-review
+dismissal and last-push approval with no bypass actors.
+
+Replace placeholder `@org/...` CODEOWNERS entries with real authorized reviewers
+and verify the actual GitHub ruleset is enforced. The checked-in ruleset file
+does not change GitHub settings by itself. Deploy the trusted workflow to the
+default branch through an independently reviewed migration PR before opening
+new rule PRs. Existing rule PRs must supply the new envelope and receive a fresh
+snapshot/review. Initial rollout does not grant approval to existing metadata.
+
+Local regression checks:
+
+```powershell
+Invoke-Pester -Path .\scripts\tests -CI
+pwsh .\scripts\Test-Implementation.ps1
+```
+
+Live acceptance requires an authorized staging identity with Graph custom-detection
+and Advanced Hunting access, real CODEOWNERS, and protected environment approvals.
+A dry-run or service-unavailable simulation is not a successful live acceptance test.
 
 ## Step-by-step implementation setup
 
@@ -232,7 +282,6 @@ Open **Settings → Secrets and variables → Actions → Variables** and add:
 | `DEFENDER_DEPLOYMENT_URL`       | `https://graph.microsoft.com/v1.0/security/rules/detectionRules`       |
 | `DEFENDER_DEPLOYMENT_ENABLED`   | Set to `true` only after the deployment endpoint contract is confirmed |
 | `DEFENDER_APP_ID`               | GitHub App ID                                                          |
-| `AI_REVIEW_URL`                 | Optional approved AI review endpoint                                   |
 | `OVERLAP_ANALYSIS_ENABLED`      | `true` or `false`                                                      |
 | `SIMULATION_ENABLED`            | `true` or `false`                                                      |
 
@@ -243,7 +292,6 @@ Open **Settings → Secrets and variables → Actions → Secrets** and add:
 | Name                       | Purpose                                                |
 | -------------------------- | ------------------------------------------------------ |
 | `DEFENDER_APP_PRIVATE_KEY` | Private key generated for the Defender Rule GitHub App |
-| `AI_REVIEW_TOKEN`          | Optional token for the approved AI review endpoint     |
 
 Never commit live Defender tokens or private keys.
 
@@ -304,6 +352,7 @@ Verify under **Settings → Rules → Rulesets**:
 - Stale approvals are dismissed.
 - CODEOWNER approval is required.
 - Required checks are enforced:
+  - `Validate Defender Metadata Snapshot`
   - `Validate Defender Rule`
   - `Analyze Existing Rules`
   - `Run Live Simulation`
@@ -318,10 +367,10 @@ Run the implementation smoke test:
 pwsh ./scripts/Test-Implementation.ps1
 ```
 
-Run the approval tests with Pester 5 installed:
+Run the metadata workflow tests with Pester 5 installed:
 
 ```powershell
-Invoke-Pester -Path ./scripts/tests/DefenderMetadataApproval.Tests.ps1 -CI
+Invoke-Pester -Path ./scripts/tests -CI
 ```
 
 Run the rule validator directly:
@@ -372,15 +421,19 @@ git commit -m "Test Defender detection rule pipeline"
 git push -u origin test/defender-pipeline
 ```
 
-Open a pull request into `main`. Verify:
+Generate the structured description using the local authoring flow, then open
+a pull request into `main`. Verify:
 
+- `Validate Defender Metadata Snapshot` freezes the proposal and passes on the bot commit.
 - `Validate Defender Rule` passes.
 - `Analyze Existing Rules` retrieves or clearly reports disabled/inaccessible inventory data.
-- `Run Live Simulation` executes five historical schedule-aligned iterations.
+- `Run Live Simulation` executes five live-query iterations when enabled; these
+  are repeated queries, not distinct historical windows.
 - `AI and Human Review Summary` publishes its advisory findings.
 - No raw production telemetry is exposed in comments or artifacts.
 
-An independent reviewer must accept the rule metadata and approve the pull request.
+An independent reviewer must approve the latest frozen KQL/metadata commit.
+An edited structured description requires a new snapshot and fresh review.
 
 ### 12. Approve and merge
 

@@ -15,9 +15,13 @@
         "requiredApprovingReviewCount": 1,
         "dismissStaleReviewsOnPush": true,
         "requireCodeOwnerReview": true,
-        "requireLastPushApproval": false,
+        "requireLastPushApproval": true,
         "requiredReviewThreadResolution": true
       }
+    },
+    {
+      "context": "Validate Defender Metadata Snapshot",
+      "integration_id": 15368
     },
     {
       "type": "required_status_checks",

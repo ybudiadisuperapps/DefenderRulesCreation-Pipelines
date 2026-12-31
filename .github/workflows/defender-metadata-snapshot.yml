@@ -1,0 +1,44 @@
+name: Freeze Defender PR Metadata
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: defender-snapshot-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Create snapshot App token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.DEFENDER_APP_ID }}
+          private-key: ${{ secrets.DEFENDER_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: read
+      - name: Validate and freeze PR metadata
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SNAPSHOT_REPOSITORY: ${{ github.repository }}
+          SNAPSHOT_PR: ${{ github.event.pull_request.number }}
+        run: |
+          ./scripts/Invoke-DefenderMetadataSnapshot.ps1 `
+            -Repository $env:SNAPSHOT_REPOSITORY `
+            -PullRequestNumber ([int]$env:SNAPSHOT_PR)

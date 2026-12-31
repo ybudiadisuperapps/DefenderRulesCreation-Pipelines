@@ -9,12 +9,8 @@ $approvalTestRoot = $null
 try {
     $approvalTestRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("defender-rule-validation-" + [guid]::NewGuid())
     Copy-Item -Path ./rules -Destination $approvalTestRoot -Recurse
-    foreach ($metadataPath in Get-ChildItem -Path $approvalTestRoot -Filter metadata.json -Recurse -File) {
-        $metadata = Get-Content $metadataPath.FullName -Raw | ConvertFrom-Json
-        $metadata.metadataApproved = $true
-        $metadata | ConvertTo-Json -Depth 20 | Set-Content -Path $metadataPath.FullName -Encoding utf8
-    }
-    & ./scripts/Validate-DefenderRule.ps1 -RuleRoot $approvalTestRoot
+    & pwsh -NoProfile -File ./scripts/Validate-DefenderRule.ps1 -RuleRoot $approvalTestRoot
+    if ($LASTEXITCODE -ne 0) { throw 'Rule validation failed.' }
 
     & ./scripts/Compare-DefenderRules.ps1 -Enabled:$false -OutputPath (Join-Path $env:TEMP 'overlap-results.json')
     & ./scripts/Invoke-AiMetadataReview.ps1 -OutputPath (Join-Path $env:TEMP 'ai-review.json')
@@ -27,10 +23,13 @@ try {
         './scripts/Invoke-AiMetadataReview.ps1',
         './scripts/Set-GitHubRuleset.ps1',
         './scripts/New-DefenderGitHubWorkloadIdentity.ps1',
-        './scripts/Set-DefenderMetadataApproval.ps1',
         './scripts/Set-GitHubVariables.ps1',
         './scripts/New-DefenderRuleMetadata.ps1',
-        './scripts/Request-DefenderMetadataApproval.ps1',
+        './scripts/DefenderMetadata.ps1',
+        './scripts/New-DefenderRulePullRequest.ps1',
+        './scripts/Invoke-DefenderMetadataSnapshot.ps1',
+        './scripts/Test-DefenderMetadataSnapshot.ps1',
+        './scripts/Test-DefenderDeploymentApproval.ps1',
         './scripts/Test-DefenderAdvancedHunting.ps1'
     )) {
         $tokens = $null
