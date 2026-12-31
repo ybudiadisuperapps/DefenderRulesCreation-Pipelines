@@ -6,7 +6,7 @@ param(
 
     [string]$AzureTenantId = "78c0a238-0d2e-4721-a2c2-e46ef9b2568d",
 
-    [string]$DefenderAdvancedHuntingUrl = "https://api.security.microsoft.com/api/advancedhunting/run",
+    [string]$DefenderAdvancedHuntingUrl = "https://graph.microsoft.com/v1.0/security/runHuntingQuery",
 
     [ValidatePattern('^https://[A-Za-z0-9.-]+')]
     [string]$DefenderRuleInventoryUrl = "https://graph.microsoft.com/v1.0/security/rules/detectionRules",

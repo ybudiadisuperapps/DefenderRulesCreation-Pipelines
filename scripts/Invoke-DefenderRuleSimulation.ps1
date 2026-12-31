@@ -27,7 +27,7 @@ if (-not $Enabled) {
 }
 
 $token = $env:DEFENDER_ACCESS_TOKEN
-$advancedHuntingUrl = if ($env:DEFENDER_ADVANCED_HUNTING_URL) { $env:DEFENDER_ADVANCED_HUNTING_URL } else { 'https://api.security.microsoft.com/api/advancedhunting/run' }
+$advancedHuntingUrl = if ($env:DEFENDER_ADVANCED_HUNTING_URL) { $env:DEFENDER_ADVANCED_HUNTING_URL } else { 'https://graph.microsoft.com/v1.0/security/runHuntingQuery' }
 if (-not $token) {
     throw "DEFENDER_ACCESS_TOKEN is required for live/production simulation"
 }

@@ -108,7 +108,8 @@ if ($mappingCount -gt 0) {
     try {
         $huntingResponse = Invoke-RestMethod -Method Post -Uri $env:DEFENDER_ADVANCED_HUNTING_URL -Headers $huntingHeaders -Body $huntingBody -TimeoutSec 300
     } catch {
-        throw "Unable to validate output columns for rule '$RuleId': $($_.Exception.Message)"
+        $details = if ($_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+        throw "Unable to validate output columns for rule '$RuleId': $($_.Exception.Message) Response: $details"
     }
     if ($null -eq $huntingResponse.Schema) { throw "Advanced Hunting returned no output schema for rule '$RuleId'." }
     Test-DefenderEntityColumns -Entities $metadata.entities -Schema @($huntingResponse.Schema) -RuleId $RuleId

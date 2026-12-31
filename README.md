@@ -136,9 +136,11 @@ attack classification; do not deploy a sample query as a threat detection.
 The deployment adapter submits these values under `detectionAction.alertTemplate`
 and reads the rule back to check the mappings. Before changing a rule with entity
 mappings, it runs the query against Advanced Hunting and verifies the returned
-schema has the mapped string columns. This requires a Defender-audience
-`DEFENDER_HUNTING_ACCESS_TOKEN` and `DEFENDER_ADVANCED_HUNTING_URL`, in addition
-to the Graph deployment token. Hunting errors block deployment. A successful
+schema has the mapped string columns. This requires a Graph-audience
+`DEFENDER_HUNTING_ACCESS_TOKEN` with `ThreatHunting.Read.All` and
+`DEFENDER_ADVANCED_HUNTING_URL`, in addition to the Graph deployment token.
+Queries on Microsoft Sentinel tables (for example `SigninLogs`) require the
+Sentinel workspace to be connected to the Defender portal. Hunting errors block deployment. A successful
 dry-run only verifies payload construction, not acceptance by Defender.
 Changed metadata requires renewed human approval before deployment.
 
@@ -261,10 +263,12 @@ With the Defender tenant administrator, confirm and document the exact endpoints
 - Rule deployment: create and update operations.
 - Rule rollback: restore or replace the previous definition.
 
-The implementation defaults to this Advanced Hunting endpoint:
+The implementation defaults to the Microsoft Graph Advanced Hunting endpoint.
+The older `api.security.microsoft.com/api/advancedhunting/run` API is being
+retired and does not support the full unified schema; do not use it.
 
 ```text
-https://api.security.microsoft.com/api/advancedhunting/run
+https://graph.microsoft.com/v1.0/security/runHuntingQuery
 ```
 
 Do not assume the inventory and deployment URLs are correct. Test them with an approved read-only or staging identity before storing them in GitHub.
@@ -277,7 +281,7 @@ Open **Settings → Secrets and variables → Actions → Variables** and add:
 | ------------------------------- | ---------------------------------------------------------------------- |
 | `AZURE_CLIENT_ID`               | Microsoft Entra application/client ID                                  |
 | `AZURE_TENANT_ID`               | Microsoft Entra tenant ID                                              |
-| `DEFENDER_ADVANCED_HUNTING_URL` | Approved Advanced Hunting endpoint                                     |
+| `DEFENDER_ADVANCED_HUNTING_URL` | `https://graph.microsoft.com/v1.0/security/runHuntingQuery`            |
 | `DEFENDER_RULE_INVENTORY_URL`   | `https://graph.microsoft.com/v1.0/security/rules/detectionRules`       |
 | `DEFENDER_DEPLOYMENT_URL`       | `https://graph.microsoft.com/v1.0/security/rules/detectionRules`       |
 | `DEFENDER_DEPLOYMENT_ENABLED`   | Set to `true` only after the deployment endpoint contract is confirmed |
@@ -402,7 +406,7 @@ Before enabling pull-request simulation:
    ```
 
    The script prompts for the secret, verifies
-   `AdvancedHunting.Read.All` in the token, and runs `print test=1`.
+   Graph `ThreatHunting.Read.All` in the token, and runs `print test=1`.
    Do not place the secret in source control or GitHub variables.
 
 3. Test Advanced Hunting with a tightly bounded historical query.
