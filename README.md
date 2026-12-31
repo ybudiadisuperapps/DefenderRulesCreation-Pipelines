@@ -154,8 +154,9 @@ Apply `.github/rulesets/main.json` to the GitHub repository with an administrato
 Before retiring the old gate on the default branch, configure the installed App
 with contents read/write and pull request read access. Set `DEFENDER_APP_ID` as
 an Actions variable and `DEFENDER_APP_PRIVATE_KEY` as a secret. The trusted
-snapshot workflow publishes **Validate Defender Metadata Snapshot** using
-GitHub Actions checks permissions; make that check required. Enable stale-review
+snapshot workflow's job is named **Validate Defender Metadata Snapshot**, so the
+job result is the check (every run, including description edits, reports it on
+the PR head); make that check required with the GitHub Actions source. Enable stale-review
 dismissal and last-push approval with no bypass actors.
 
 Replace placeholder `@org/...` CODEOWNERS entries with real authorized reviewers

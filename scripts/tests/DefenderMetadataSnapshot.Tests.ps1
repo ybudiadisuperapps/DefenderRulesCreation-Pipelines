@@ -21,17 +21,13 @@ Describe 'Trusted PR metadata snapshots' {
         $global:snapshotState = @{
             body = $body; head = 'head-1'; repo = 'example/detections'; query = $query
             prReads = 0; changeHead = $false; changeBody = $false; commits = 0
-            writes = @(); conclusions = @(); tree = @(@{ path = 'rules/test-rule/rule.kql'; type = 'blob'; mode = '100644'; sha = 'query' })
+            writes = @(); tree = @(@{ path = 'rules/test-rule/rule.kql'; type = 'blob'; mode = '100644'; sha = 'query' })
             blobs = @{ query = $query }; extraRule = $false; rejectRef = $false; noRules = $false
         }
         Mock Invoke-RestMethod {
             param($Uri, $Method, $Body)
             $state = $global:snapshotState
             $value = if ($Body) { $Body | ConvertFrom-Json -Depth 50 } else { $null }
-            if ($Uri -match '/check-runs') {
-                if ($value.conclusion) { $state.conclusions += $value.conclusion }
-                return @{ id = 1 }
-            }
             if ($Uri -match '/pulls/1/files') {
                 if ($state.noRules) { return @(@{ filename = 'README.md'; status = 'modified' }) }
                 $files = @(@{ filename = 'rules/test-rule/rule.kql'; status = 'added' })
@@ -78,64 +74,60 @@ Describe 'Trusted PR metadata snapshots' {
         }
     }
     It 'atomically freezes only validated metadata and provenance, then does not loop' {
-        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test'
+        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test'
         $global:snapshotState.commits | Should -Be 1
         $global:snapshotState.writes.path | Should -Contain 'rules/test-rule/metadata.json'
         $global:snapshotState.writes.path | Should -Contain '.defender/metadata-snapshot.json'
         $global:snapshotState.writes.Count | Should -Be 2
-        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test'
+        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test'
         $global:snapshotState.commits | Should -Be 1
-        $global:snapshotState.conclusions[-1] | Should -Be 'success'
     }
     It 'passes non-rule PRs without requiring a metadata envelope' {
         $global:snapshotState.noRules = $true
         $global:snapshotState.body = 'Documentation changes.'
-        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test'
+        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test'
         $global:snapshotState.commits | Should -Be 0
-        $global:snapshotState.conclusions[-1] | Should -Be 'success'
     }
     It 'ignores narrative edits but freezes structured metadata edits in a new commit' {
-        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test'
+        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test'
         $global:snapshotState.body += "`nReviewer notes changed."
-        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test'
+        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test'
         $global:snapshotState.commits | Should -Be 1
         $global:snapshotState.body = $global:snapshotState.body.Replace('Suspicious PowerShell Download Command', 'Suspicious PowerShell Commands')
-        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test'
+        & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test'
         $global:snapshotState.commits | Should -Be 2
     }
     It 'rejects changed heads before a snapshot commit is written' {
         $global:snapshotState.changeHead = $true
-        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test' } |
+        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test' } |
             Should -Throw '*changed*'
         $global:snapshotState.commits | Should -Be 0
-        $global:snapshotState.conclusions[-1] | Should -Be 'failure'
     }
     It 'rejects changed structured bodies before a snapshot commit is written' {
         $global:snapshotState.changeBody = $true
-        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test' } |
+        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test' } |
             Should -Throw '*changed*'
         $global:snapshotState.commits | Should -Be 0
     }
     It 'rejects fork PRs and missing changed-rule entries without writes' {
         $global:snapshotState.repo = 'someone/fork'
-        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test' } |
+        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test' } |
             Should -Throw '*Fork*'
         $global:snapshotState.repo = 'example/detections'
         $global:snapshotState.extraRule = $true
-        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test' } |
+        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test' } |
             Should -Throw '*every changed rule*'
         $global:snapshotState.commits | Should -Be 0
     }
     It 'surfaces a rejected optimistic ref update without reporting success' {
         $global:snapshotState.rejectRef = $true
-        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test' } |
+        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test' } |
             Should -Throw '*Non-fast-forward*'
         $global:snapshotState.head | Should -Be 'head-1'
-        $global:snapshotState.conclusions[-1] | Should -Be 'failure'
     }
     It 'rejects a symlink query rather than following a head-controlled path' {
         $global:snapshotState.tree[0].mode = '120000'
-        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -CheckToken test -ApiUrl 'https://api.test' } |
+        { & $script:snapshotScript -Repository 'example/detections' -PullRequestNumber 1 -Token test -ApiUrl 'https://api.test' } |
             Should -Throw '*regular*'
         $global:snapshotState.commits | Should -Be 0
     }
