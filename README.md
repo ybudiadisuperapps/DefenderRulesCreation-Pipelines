@@ -134,7 +134,10 @@ Empty mappings are appropriate for sample queries with no supported entity or
 attack classification; do not deploy a sample query as a threat detection.
 
 The deployment adapter submits these values under `detectionAction.alertTemplate`
-and reads the rule back to check the mappings. Before changing a rule with entity
+and reads the rule back to check the mappings. Every approved column must come back
+unchanged; empty columns returned by Graph are ignored, and any extra populated
+column Defender adds is logged as a warning rather than failing the deployment.
+Before changing a rule with entity
 mappings, it runs the query against Advanced Hunting and verifies the returned
 schema has the mapped string columns. This requires a Graph-audience
 `DEFENDER_HUNTING_ACCESS_TOKEN` with `ThreatHunting.Read.All` and

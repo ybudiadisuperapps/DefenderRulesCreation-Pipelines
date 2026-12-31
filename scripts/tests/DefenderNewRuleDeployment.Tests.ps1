@@ -93,6 +93,9 @@ Describe 'New Defender rule deployment' {
                 } elseif ($global:deploymentTest.mismatch -eq 'extraEntityField') {
                     $global:deploymentTest.deployed.detectionAction.alertTemplate.entityMappings.ips[0] |
                         Add-Member -NotePropertyName scopeColumn -NotePropertyValue 'Other'
+                } elseif ($global:deploymentTest.mismatch -eq 'emptyEntityFields') {
+                    $global:deploymentTest.deployed.detectionAction.alertTemplate.entityMappings.ips[0] |
+                        Add-Member -NotePropertyName scopeColumn -NotePropertyValue ''
                 } elseif ($global:deploymentTest.mismatch -eq 'mitre') {
                     $global:deploymentTest.deployed.detectionAction.alertTemplate.tactics[0].techniques[0].subTechniques[0] = 'T1110.001'
                 } elseif ($global:deploymentTest.mismatch -eq 'normalized') {
@@ -131,13 +134,23 @@ Describe 'New Defender rule deployment' {
     It 'rejects a created rule when Defender returns a different entity mapping' {
         $global:deploymentTest.mismatch = 'entity'
         { & $script:deployScript -RuleId 'password-spray-01' -RuleRoot $script:root -SnapshotPath $script:snapshotPath } |
-            Should -Throw '*mappings do not match*'
+            Should -Throw '*ips mappings do not match*expected*"addressColumn":"IPAddress"*got*"addressColumn":"Other"*'
     }
 
-    It 'rejects an additional non-null entity field returned by Defender' {
+    It 'warns instead of failing when Defender adds an entity column' {
         $global:deploymentTest.mismatch = 'extraEntityField'
-        { & $script:deployScript -RuleId 'password-spray-01' -RuleRoot $script:root -SnapshotPath $script:snapshotPath } |
-            Should -Throw '*mappings do not match*'
+        $warnings = $null
+        & $script:deployScript -RuleId 'password-spray-01' -RuleRoot $script:root -SnapshotPath $script:snapshotPath `
+            -WarningVariable warnings -WarningAction SilentlyContinue | Out-Null
+        "$warnings" | Should -BeLike '*ips mapping columns*scopeColumn=Other*'
+    }
+
+    It 'ignores empty entity columns returned by Defender' {
+        $global:deploymentTest.mismatch = 'emptyEntityFields'
+        $warnings = $null
+        & $script:deployScript -RuleId 'password-spray-01' -RuleRoot $script:root -SnapshotPath $script:snapshotPath `
+            -WarningVariable warnings -WarningAction SilentlyContinue | Out-Null
+        $warnings | Should -BeNullOrEmpty
     }
 
     It 'rejects a created rule when Defender returns a different MITRE mapping' {

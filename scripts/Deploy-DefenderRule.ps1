@@ -224,30 +224,36 @@ if (($expectedTechniques -join "`n") -cne ($actualTechniques -join "`n")) {
 $entityTypes = @('accounts', 'hosts', 'ips', 'files', 'processes', 'urls', 'mailboxes',
     'registryValues', 'azureResources', 'amazonResources', 'googleCloudResources',
     'cloudApplications', 'dns', 'mailClusters', 'mailMessages', 'oAuthApplications', 'securityGroups')
+# Graph may return unset column properties as empty strings; only populated columns are meaningful.
+$toMappingColumns = {
+    param($mapping)
+    $columns = [ordered]@{}
+    foreach ($property in @($mapping.PSObject.Properties | Sort-Object Name)) {
+        if ($property.Name -ne '@odata.type' -and -not [string]::IsNullOrWhiteSpace([string]$property.Value)) {
+            $columns[$property.Name] = [string]$property.Value
+        }
+    }
+    $columns
+}
 foreach ($entityType in $entityTypes) {
-    $expectedMappings = @($metadata.entities.$entityType)
-    $actualMappings = @($actualTemplate.entityMappings.$entityType)
-    $expectedMappings = @($expectedMappings | Where-Object { $null -ne $_ })
-    $actualMappings = @($actualMappings | Where-Object { $null -ne $_ })
+    $expectedMappings = @(@($metadata.entities.$entityType) | Where-Object { $null -ne $_ } | ForEach-Object { & $toMappingColumns $_ })
+    $actualMappings = @(@($actualTemplate.entityMappings.$entityType) | Where-Object { $null -ne $_ } | ForEach-Object { & $toMappingColumns $_ })
+    $actualMappings = @($actualMappings | Where-Object { $_.Count -gt 0 })
+    $describe = "expected $(ConvertTo-Json @($expectedMappings) -Depth 5 -Compress), got $(ConvertTo-Json @($actualMappings) -Depth 5 -Compress)"
     if ($expectedMappings.Count -ne $actualMappings.Count) {
-        throw "Deployed rule '$RuleId' $entityType mapping count does not match the approved metadata."
+        throw "Deployed rule '$RuleId' $entityType mapping count does not match the approved metadata: $describe"
     }
     foreach ($expected in $expectedMappings) {
         $matchingMappings = @($actualMappings | Where-Object {
             $actual = $_
-            $differentFields = @($expected.PSObject.Properties | Where-Object { $actual.($_.Name) -cne $_.Value })
-            $unexpectedFields = @(
-                if ($null -ne $deployed) {
-                    $actual.PSObject.Properties | Where-Object {
-                        $_.Name -ne '@odata.type' -and $null -ne $_.Value -and
-                        $null -eq $expected.PSObject.Properties[$_.Name]
-                    }
-                }
-            )
-            $differentFields.Count -eq 0 -and $unexpectedFields.Count -eq 0
+            @($expected.Keys | Where-Object { $actual[$_] -cne $expected[$_] }).Count -eq 0
         })
         if ($matchingMappings.Count -ne 1) {
-            throw "Deployed rule '$RuleId' $entityType mappings do not match the approved metadata."
+            throw "Deployed rule '$RuleId' $entityType mappings do not match the approved metadata: $describe"
+        }
+        $extraColumns = @($matchingMappings[0].Keys | Where-Object { -not $expected.Contains($_) })
+        if ($extraColumns.Count -gt 0) {
+            Write-Warning "Defender added $entityType mapping columns not in the approved metadata for '$RuleId': $(@($extraColumns | ForEach-Object { "$_=$($matchingMappings[0][$_])" }) -join ', ')"
         }
     }
 }
