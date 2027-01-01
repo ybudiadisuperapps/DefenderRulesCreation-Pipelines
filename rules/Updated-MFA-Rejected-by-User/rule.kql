@@ -1,3 +1,4 @@
+// Comment
 let timeRange = 1d;
 let lookBack = 7d;
 let authenticationWindow = 20m;
